@@ -1,5 +1,6 @@
 #include "pocketpy/interpreter/array2d.h"
 #include "pocketpy/interpreter/vm.h"
+#include "pocketpy/interpreter/bindings.h"
 #include "pocketpy/pocketpy.h"
 #include <limits.h>
 
@@ -17,6 +18,14 @@ static bool c11_array2d__set(c11_array2d* self, int col, int row, py_Ref value) 
 }
 
 c11_array2d* c11_newarray2d(py_OutRef out, int n_cols, int n_rows) {
+    if(n_cols <= 0 || n_rows <= 0) {
+        ValueError("array2d() expected positive dimensions");
+        return NULL;
+    }
+    if(n_cols > INT_MAX / n_rows) {
+        ValueError("array2d() dimensions are too large");
+        return NULL;
+    }
     int numel = n_cols * n_rows;
     c11_array2d* ud = py_newobject(out, tp_array2d, numel, sizeof(c11_array2d));
     ud->header.n_cols = n_cols;
@@ -386,8 +395,13 @@ static bool array2d_like__invert__(int argc, py_Ref argv) {
     for(int j = 0; j < self->n_rows; j++) {
         for(int i = 0; i < self->n_cols; i++) {
             py_Ref item = self->f_get(self, i, j);
-            if(!pk_callmagic(__invert__, 1, item)) return false;
-            c11_array2d__set(res, i, j, py_retval());
+            if(item->type == tp_bool) {
+                py_Ref p_out = c11_array2d__get(res, i, j);
+                py_newbool(p_out, !py_tobool(item));
+            } else {
+                if(!pk_callmagic(__invert__, 1, item)) return false;
+                c11_array2d__set(res, i, j, py_retval());
+            }
         }
     }
     py_assign(py_retval(), py_peek(-1));
@@ -481,11 +495,15 @@ static c11_array2d_view* _array2d_view__new(py_OutRef out,
                                             int start_row,
                                             int width,
                                             int height) {
-    c11_array2d_view* res = py_newobject(out, tp_array2d_view, 1, sizeof(c11_array2d_view));
     if(width <= 0 || height <= 0) {
         ValueError("width and height must be positive");
         return NULL;
     }
+    if(width > INT_MAX / height) {
+        ValueError("array2d view dimensions are too large");
+        return NULL;
+    }
+    c11_array2d_view* res = py_newobject(out, tp_array2d_view, 1, sizeof(c11_array2d_view));
     res->header.n_cols = width;
     res->header.n_rows = height;
     res->header.numel = width * height;
@@ -884,10 +902,14 @@ static void register_array2d_like(py_Ref mod) {
     }
 }
 
-bool array2d_like_iterator__next__(int argc, py_Ref argv) {
-    PY_CHECK_ARGC(1);
-    c11_array2d_like_iterator* self = py_touserdata(argv);
-    if(self->j >= self->array->n_rows) return StopIteration();
+PK_DEFINE_NEXT_WRAPPER(array2d_like_iterator)
+
+int array2d_like_iterator__iternext(py_Ref self_) {
+    c11_array2d_like_iterator* self = py_touserdata(self_);
+    if(self->j >= self->array->n_rows) {
+        py_newnil(py_retval());
+        return 0;
+    }
     py_TValue* data = py_newtuple(py_retval(), 2);
     py_newvec2i(&data[0],
                 (c11_vec2i){
@@ -899,7 +921,7 @@ bool array2d_like_iterator__next__(int argc, py_Ref argv) {
         self->i = 0;
         self->j++;
     }
-    return true;
+    return 1;
 }
 
 static void register_array2d_like_iterator(py_Ref mod) {
@@ -915,9 +937,17 @@ static bool array2d__new__(int argc, py_Ref argv) {
     PY_CHECK_ARG_TYPE(0, tp_type);
     PY_CHECK_ARG_TYPE(1, tp_int);
     PY_CHECK_ARG_TYPE(2, tp_int);
-    int n_cols = argv[1]._i64;
-    int n_rows = argv[2]._i64;
-    if(n_cols <= 0 || n_rows <= 0) return ValueError("array2d() expected positive dimensions");
+    if(argv[1]._i64 <= 0 || argv[2]._i64 <= 0) {
+        return ValueError("array2d() expected positive dimensions");
+    }
+    if(argv[1]._i64 > INT_MAX || argv[2]._i64 > INT_MAX) {
+        return ValueError("array2d() dimensions are too large");
+    }
+    int n_cols = (int)argv[1]._i64;
+    int n_rows = (int)argv[2]._i64;
+    if(n_cols > INT_MAX / n_rows) {
+        return ValueError("array2d() dimensions are too large");
+    }
     c11_array2d* ud = c11_newarray2d(py_pushtmp(), n_cols, n_rows);
     // setup initial values
     if(py_callable(default_)) {
@@ -961,6 +991,7 @@ static bool array2d_fromlist_STATIC(int argc, py_Ref argv) {
         }
     }
     c11_array2d* res = c11_newarray2d(py_retval(), n_cols, n_rows);
+    if(res == NULL) return false;
     for(int j = 0; j < n_rows; j++) {
         py_Ref row_j = py_list_getitem(argv, j);
         for(int i = 0; i < n_cols; i++) {
@@ -1002,14 +1033,15 @@ static void register_array2d_view(py_Ref mod) {
 #include "pocketpy/xmacros/smallmap.h"
 #undef SMALLMAP_T__SOURCE
 
-static py_TValue* c11_chunked_array2d__new_chunk(c11_chunked_array2d* self, c11_vec2i pos, py_Ref context) {
+static py_TValue*
+    c11_chunked_array2d__new_chunk(c11_chunked_array2d* self, c11_vec2i pos, py_Ref context) {
     bool exists = c11_chunked_array2d_chunks__contains(&self->chunks, pos);
     if(exists) {
         ValueError("chunk already exists at pos (%d, %d)", pos.x, pos.y);
         return NULL;
     }
     int chunk_numel = self->chunk_size * self->chunk_size + 1;
-    py_TValue* data = PK_MALLOC(sizeof(py_TValue) * chunk_numel);
+    py_TValue* data = py_malloc(sizeof(py_TValue) * chunk_numel);
     data[0] = *context;
     memset(&data[1], 0, sizeof(py_TValue) * (chunk_numel - 1));
     c11_chunked_array2d_chunks__set(&self->chunks, pos, data);
@@ -1039,15 +1071,15 @@ static void c11_chunked_array2d__world_to_chunk(c11_chunked_array2d* self,
                                                 c11_vec2i* restrict chunk_pos,
                                                 c11_vec2i* restrict local_pos) {
     cpy312__divmod_int_uint(col,
-                           self->chunk_size_log2,
-                           self->chunk_size_mask,
-                           &chunk_pos->x,
-                           &local_pos->x);
+                            self->chunk_size_log2,
+                            self->chunk_size_mask,
+                            &chunk_pos->x,
+                            &local_pos->x);
     cpy312__divmod_int_uint(row,
-                           self->chunk_size_log2,
-                           self->chunk_size_mask,
-                           &chunk_pos->y,
-                           &local_pos->y);
+                            self->chunk_size_log2,
+                            self->chunk_size_mask,
+                            &chunk_pos->y,
+                            &local_pos->y);
 }
 
 static py_TValue* c11_chunked_array2d__parse_col_row(c11_chunked_array2d* self,
@@ -1178,7 +1210,7 @@ static bool chunked_array2d__len__(int argc, py_Ref argv) {
 static bool chunked_array2d_clear(int argc, py_Ref argv) {
     PY_CHECK_ARGC(1);
     c11_chunked_array2d* self = py_touserdata(argv);
-    c11__foreach(c11_chunked_array2d_chunks_KV, &self->chunks, p_kv) PK_FREE(p_kv->value);
+    c11__foreach(c11_chunked_array2d_chunks_KV, &self->chunks, p_kv) py_free(p_kv->value);
     c11_chunked_array2d_chunks__clear(&self->chunks);
     self->last_visited.value = NULL;
     py_newnone(py_retval());
@@ -1202,7 +1234,7 @@ static bool chunked_array2d_copy(int argc, py_Ref argv) {
         c11_chunked_array2d_chunks_KV* kv =
             c11__at(c11_chunked_array2d_chunks_KV, &self->chunks, i);
         int chunk_numel = self->chunk_size * self->chunk_size + 1;
-        py_TValue* data = PK_MALLOC(sizeof(py_TValue) * chunk_numel);
+        py_TValue* data = py_malloc(sizeof(py_TValue) * chunk_numel);
         memcpy(data, kv->value, sizeof(py_TValue) * chunk_numel);
         // construct new KV
         c11_chunked_array2d_chunks_KV new_kv;
@@ -1244,7 +1276,7 @@ static bool chunked_array2d_remove_chunk(int argc, py_Ref argv) {
     c11_vec2i pos = py_tovec2i(&argv[1]);
     py_TValue* data = c11_chunked_array2d_chunks__get(&self->chunks, pos, NULL);
     if(data != NULL) {
-        PK_FREE(data);
+        py_free(data);
         bool ok = c11_chunked_array2d_chunks__del(&self->chunks, pos);
         assert(ok);
         self->last_visited.value = NULL;
@@ -1290,7 +1322,7 @@ static bool chunked_array2d_get_context(int argc, py_Ref argv) {
 }
 
 void c11_chunked_array2d__dtor(c11_chunked_array2d* self) {
-    c11__foreach(c11_chunked_array2d_chunks_KV, &self->chunks, p_kv) PK_FREE(p_kv->value);
+    c11__foreach(c11_chunked_array2d_chunks_KV, &self->chunks, p_kv) py_free(p_kv->value);
     c11_chunked_array2d_chunks__dtor(&self->chunks);
 }
 

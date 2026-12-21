@@ -5,7 +5,7 @@ PYDIR := $(PROJECTS)/py
 PKG_NAME = pktpy
 MAX_VERSIONS := 8 9
 
-.phony: all build clean setup update-submodules link snap
+.phony: all build clean setup update-submodules link snap test
 
 all: build
 
@@ -15,6 +15,11 @@ build: clean
 		cmake .. && \
 		cmake --build . --config Release
 
+
+test:
+	@cmake -S . -B build && \
+		cmake --build build --config Release --target pktpy_code_tests pktpy_repl_test && \
+		cd build && ctest -C Release --output-on-failure
 
 clean:
 	@rm -rf externals build

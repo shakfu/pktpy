@@ -6,6 +6,7 @@
 #include "pktpy.h"
 
 #include "pktpy_api.h"
+#include "repl.h"
 
 // ----------------------------------------------------------------------------
 // globals
@@ -17,11 +18,8 @@ t_class* pktpy_class = NULL; // global pointer to object class
 
 struct t_pktpy {
     t_object ob;
-    void *ob_proxy_1;           /// inlet proxy
-    void *ob_proxy_2;           /// inlet proxy
-    long ob_inletnum;           /// # of inlet currently in use
-
     t_symbol* name;             /// name of external instance
+    t_bool registered;          /// registered under name, for pktpy_repl
 
     // params
     float param0;               /// param-0
@@ -54,10 +52,37 @@ struct t_pktpy {
 // ----------------------------------------------------------------------------
 // external methods
 
+// Register x under its name, replacing an earlier registration.
+static void pktpy_register(t_pktpy* x)
+{
+    if (x->registered) {
+        object_unregister(x);
+        x->registered = 0;
+    }
+    if (x->name != gensym("")) {
+        object_register(CLASS_BOX, x->name, x);
+        x->registered = 1;
+    }
+}
+
+// The pocketpy VM is process-wide and cannot be re-created after py_finalize,
+// so it is set up once, shared by all instances, and finalized at Max quit.
+static void pktpy_quit(void* arg)
+{
+    py_finalize();
+}
+
 void pktpy_init(t_pktpy* x)
 {
+    static bool initialized = false;
+    if (initialized) {
+        return;
+    }
+    initialized = true;
+
     // Initialize pocketpy
     py_initialize();
+    quittask_install((method)pktpy_quit, NULL);
 
     // redirect stdout
     py_Callbacks* callbacks = py_callbacks();
@@ -95,6 +120,13 @@ void ext_main(void* r)
     class_addmethod(c, (method)pktpy_run,        "run",        A_NOTHING, 0);
     class_addmethod(c, (method)pktpy_okclose,    "okclose",    A_CANT,    0);
 
+    // pktpy_repl interface: py_repl_abi.h
+    class_addmethod(c, (method)pktpy_repl_abi,       "repl_abi",       A_CANT, 0);
+    class_addmethod(c, (method)pktpy_repl_run,       "repl_run",       A_CANT, 0);
+    class_addmethod(c, (method)pktpy_repl_complete,  "repl_complete",  A_CANT, 0);
+    class_addmethod(c, (method)pktpy_repl_names,     "repl_names",     A_CANT, 0);
+    class_addmethod(c, (method)pktpy_repl_interrupt, "repl_interrupt", A_CANT, 0);
+
     // attrs
     CLASS_ATTR_LABEL(c,     "name", 0,  "patch-wide name");
     CLASS_ATTR_SYM(c,       "name", 0,  t_pktpy, name);
@@ -112,11 +144,6 @@ void* pktpy_new(t_symbol* s, long argc, t_atom* argv)
     t_pktpy* x = (t_pktpy*)object_alloc(pktpy_class);
 
     if (x) {
-        // inlet proxy
-        x->ob_inletnum = 0;
-        x->ob_proxy_2 = proxy_new(x, 2, NULL);
-        x->ob_proxy_1 = proxy_new(x, 1, NULL);
-
         // text editor
         x->p_code = sysmem_newhandle(0);
         x->p_code_size = 0;
@@ -143,6 +170,12 @@ void* pktpy_new(t_symbol* s, long argc, t_atom* argv)
 
         attr_args_process(x, argc, argv);
 
+        // pktpy_repl finds this object by @name; the first unnamed one is __main__
+        if (x->name == gensym("") && !object_findregistered(CLASS_BOX, gensym("__main__"))) {
+            x->name = gensym("__main__");
+        }
+        pktpy_register(x);
+
         post("x->param0: %f", x->param0);
         post("x->param1: %f", x->param1);
         post("x->param2: %f", x->param2);
@@ -156,9 +189,9 @@ void* pktpy_new(t_symbol* s, long argc, t_atom* argv)
 }
 
 void pktpy_free(t_pktpy* x) {
-    object_free(x->ob_proxy_2);
-    object_free(x->ob_proxy_1);
-    py_finalize();
+    if (x->registered) {
+        object_unregister(x);
+    }
 }
 
 
@@ -900,23 +933,7 @@ error:
 
 void pktpy_float(t_pktpy *x, double f)
 {
-    switch (proxy_getinlet((t_object *)x))
-    {
-    case 0:
-        post("param0 f: %f", f);
-        break;
-
-    case 1:
-        post("param1 f: %f", f);
-        break;
-
-    case 2:
-        post("param2 f: %f", f);
-        break;
-
-    default:
-        error("pktpy_float switch out-of-index");
-    }
+    post("param0 f: %f", f);
 }
 
 
@@ -976,6 +993,9 @@ t_max_err pktpy_name_set(t_pktpy *x, t_object *attr, long argc, t_atom *argv)
     if (argc && argv) {
         x->name = atom_getsym(argv);
         post("pktpy_name_set: %s", x->name->s_name);
+        if (x->registered) {
+            pktpy_register(x);
+        }
     }
     return MAX_ERR_NONE;
 }

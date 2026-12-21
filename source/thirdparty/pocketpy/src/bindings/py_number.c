@@ -1,6 +1,7 @@
 #include "pocketpy/interpreter/vm.h"
 #include "pocketpy/common/sstream.h"
 #include "pocketpy/common/dmath.h"
+#include "pocketpy/common/floatconv.h"
 #include "pocketpy/pocketpy.h"
 
 
@@ -103,15 +104,17 @@ static bool number__pow__(int argc, py_Ref argv) {
                 py_newfloat(py_retval(), dmath_pow(lhs, rhs));
             }
         } else {
-            // rhs >= 0
-            py_i64 ret = 1;
+            // Preserve 64-bit wraparound using defined unsigned arithmetic.
+            uint64_t base = (uint64_t)lhs;
+            uint64_t ret = 1;
             while(true) {
-                if(rhs & 1) ret *= lhs;
+                if(rhs & 1) ret *= base;
                 rhs >>= 1;
                 if(!rhs) break;
-                lhs *= lhs;  // place this here to avoid overflow
+                base *= base;
             }
-            py_newint(py_retval(), ret);
+            py_i64 result = ret <= INT64_MAX ? (py_i64)ret : -1 - (py_i64)(UINT64_MAX - ret);
+            py_newint(py_retval(), result);
         }
     } else {
         py_f64 lhs, rhs;
@@ -469,6 +472,10 @@ static bool float__new__(int argc, py_Ref argv) {
         case tp_str: {
             // str to float
             c11_sv sv = py_tosv(py_arg(1));
+            // like CPython, surrounding whitespace is ignored
+            c11_sv text = c11_sv__strip(sv, (c11_sv){" \t\n\r\f\v", 6}, true, true);
+            if(text.size == 0) return ValueError("invalid literal for float(): %q", sv);
+            sv = text;
 
             if(c11__sveq2(sv, "inf")) {
                 py_newfloat(py_retval(), DMATH_INFINITY);
@@ -480,7 +487,7 @@ static bool float__new__(int argc, py_Ref argv) {
             }
 
             char* p_end;
-            py_f64 float_out = strtod(sv.data, &p_end);
+            py_f64 float_out = strtod1(sv.data, &p_end);
             if(p_end != sv.data + sv.size) return ValueError("invalid literal for float(): %q", sv);
             py_newfloat(py_retval(), float_out);
             return true;
@@ -519,11 +526,23 @@ static bool bool__repr__(int argc, py_Ref argv) {
     return true;
 }
 
+static bool bool_try_cast_i64(py_Ref arg, py_i64* out) {
+    if (arg->type == tp_int) {
+        *out = py_toint(arg);
+        return true;
+    } else if (arg->type == tp_bool) {
+        *out = py_tobool(arg);
+        return true;
+    } else {
+        return false;
+    }
+}
+
 static bool bool__eq__(int argc, py_Ref argv) {
     PY_CHECK_ARGC(2);
-    bool lhs = py_tobool(&argv[0]);
-    if(argv[1].type == tp_bool) {
-        bool rhs = py_tobool(&argv[1]);
+    py_i64 lhs = (py_i64)py_tobool(&argv[0]);
+    py_i64 rhs;
+    if(bool_try_cast_i64(py_arg(1), &rhs)) {
         py_newbool(py_retval(), lhs == rhs);
     } else {
         py_newnotimplemented(py_retval());
@@ -533,9 +552,9 @@ static bool bool__eq__(int argc, py_Ref argv) {
 
 static bool bool__ne__(int argc, py_Ref argv) {
     PY_CHECK_ARGC(2);
-    bool lhs = py_tobool(&argv[0]);
-    if(argv[1].type == tp_bool) {
-        bool rhs = py_tobool(&argv[1]);
+    py_i64 lhs = (py_i64)py_tobool(&argv[0]);
+    py_i64 rhs;
+    if(bool_try_cast_i64(py_arg(1), &rhs)) {
         py_newbool(py_retval(), lhs != rhs);
     } else {
         py_newnotimplemented(py_retval());
@@ -559,25 +578,6 @@ static bool bool__ne__(int argc, py_Ref argv) {
 DEF_BOOL_BITWISE(__and__, &&)
 DEF_BOOL_BITWISE(__or__, ||)
 DEF_BOOL_BITWISE(__xor__, !=)
-
-static bool bool__invert__(int argc, py_Ref argv) {
-    PY_CHECK_ARGC(1);
-    bool val = py_tobool(&argv[0]);
-    py_newbool(py_retval(), !val);
-    return true;
-}
-
-static bool bool_try_cast_i64(py_Ref arg, py_i64* out) {
-    if (arg->type == tp_int) {
-        *out = py_toint(arg);
-        return true;
-    } else if (arg->type == tp_bool) {
-        *out = py_tobool(arg);
-        return true;
-    } else {
-        return false;
-    }
-}
 
 static bool bool__add__(int argc, py_Ref argv) {
     PY_CHECK_ARGC(2);
@@ -710,7 +710,6 @@ void pk_number__register() {
     py_bindmagic(tp_bool, __and__, bool__and__);
     py_bindmagic(tp_bool, __or__, bool__or__);
     py_bindmagic(tp_bool, __xor__, bool__xor__);
-    py_bindmagic(tp_bool, __invert__, bool__invert__);
     py_bindmagic(tp_bool, __add__, bool__add__);
     py_bindmagic(tp_bool, __sub__, bool__sub__);
     py_bindmagic(tp_bool, __mul__, bool__mul__);

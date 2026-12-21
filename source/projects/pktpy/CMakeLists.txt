@@ -42,3 +42,10 @@ target_link_libraries(
 
 
 include(${CMAKE_CURRENT_SOURCE_DIR}/../../max-sdk-base/script/max-posttarget.cmake)
+
+
+# repl.c against pocketpy, without Max: it calls no Max functions.
+add_executable(pktpy_repl_test tests/repl_test.c repl.c)
+target_include_directories(pktpy_repl_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${MAX_SDK_INCLUDES})
+target_link_libraries(pktpy_repl_test PRIVATE pocketpy)
+add_test(NAME pktpy_repl_test COMMAND pktpy_repl_test)

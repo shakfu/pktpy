@@ -1,4 +1,5 @@
 #include "pocketpy/common/sstream.h"
+#include "pocketpy/common/floatconv.h"
 #include "pocketpy/common/vector.h"
 #include "pocketpy/compiler/lexer.h"
 #include "pocketpy/objects/sourcedata.h"
@@ -185,7 +186,7 @@ static bool is_possible_number_char(char c) {
 
 /******************************/
 static Error* LexerError(Lexer* self, const char* fmt, ...) {
-    Error* err = PK_MALLOC(sizeof(Error));
+    Error* err = py_malloc(sizeof(Error));
     err->src = self->src;
     PK_INCREF(self->src);
     err->lineno = self->current_line;
@@ -416,7 +417,7 @@ static Error* eat_number(Lexer* self) {
     // try float
     double float_out;
     char* p_end;
-    float_out = strtod(text.data, &p_end);
+    float_out = strtod1(text.data, &p_end);
 
     if(p_end == text.data + text.size) {
         TokenValue value = {.index = TokenValue_F64, ._f64 = float_out};
@@ -644,7 +645,7 @@ void destruct_tokens(Token* tokens, int length) {
     // free tokens
     for(int i = 0; i < length; i++) {
         if(tokens[i].value.index == TokenValue_STR) {
-            // PK_FREE internal string
+            // py_free internal string
             c11_string__delete(tokens[i].value._str);
         }
     }

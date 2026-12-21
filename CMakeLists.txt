@@ -67,10 +67,20 @@ if (CMAKE_SYSTEM_NAME STREQUAL "Darwin")
     endif()
 endif()
 
-list(APPEND BUILD_TARGETS pktpy pyext)
+list(APPEND BUILD_TARGETS pktpy pyext pktpy_code pktpy_repl)
 
 # build shared thirdparty dependencies
 add_subdirectory(${THIRDPARTY_DEPS})
+
+enable_testing()
+
+# mx-code: editor library for pktpy_code and pktpy_repl; defines mxcode_add_external.
+set(MXCODE_DIR ${THIRDPARTY_DEPS}/mx-code CACHE PATH "mx-code checkout")
+if (NOT EXISTS ${MXCODE_DIR}/cmake/mxcode.cmake)
+    message(FATAL_ERROR "mx-code not found at ${MXCODE_DIR}: run make update-submodules")
+endif ()
+set(MAX_SDK_BASE ${CMAKE_SOURCE_DIR}/source/max-sdk-base)
+add_subdirectory(${MXCODE_DIR} mx-code)
 
 
 foreach(proj ${BUILD_TARGETS})
