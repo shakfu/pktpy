@@ -20,11 +20,11 @@
 		</outlet>
 		<outlet id="1" type="OUTLET_TYPE">
 			<digest>bang on error</digest>
-			<description>Bangs when code fails. The traceback goes to the Max console.</description>
+			<description>Bangs when Python raises, or a message is malformed. The traceback or error goes to the Max console.</description>
 		</outlet>
 		<outlet id="2" type="OUTLET_TYPE">
 			<digest>bang on success</digest>
-			<description>Bangs when code runs without error.</description>
+			<description>Bangs when code runs without raising, whatever eval returns.</description>
 		</outlet>
 	</outletlist>
 	<objarglist>
@@ -35,7 +35,7 @@
 				<arg name="expression" optional="0" type="symbol" />
 			</arglist>
 			<digest>Evaluate an expression</digest>
-			<description>Evaluates one Python expression and sends its value out the left outlet. Quote code that contains spaces or commas.</description>
+			<description>Evaluates one Python expression and sends its value out the left outlet: int, float, a symbol for str, 0 or 1 for bool, a list for a list or tuple. None outputs nothing. A dict, an empty list and other types post a warning and output nothing. Both bang the success outlet. Quote code that contains spaces or commas.</description>
 		</method>
 		<method name="exec">
 			<arglist>

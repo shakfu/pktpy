@@ -285,13 +285,13 @@ t_max_err pktpy_handle_output(t_pktpy* x, py_GlobalRef retval)
     // }
 
     else if (py_isnone(retval)) {
-        object_error((t_object*)x, "cannot handle a None type value");
-        return MAX_ERR_GENERIC;
+        return MAX_ERR_NONE;  // a statement or side-effect call: nothing to output
     }
 
     else {
-        object_error((t_object*)x, "cannot handle his type of value");
-        return MAX_ERR_GENERIC;
+        object_warn((t_object*)x, "no Max form for a value of type %s; nothing output",
+                    py_tpname(py_typeof(retval)));
+        return MAX_ERR_NONE;
     }
 }
 
@@ -319,7 +319,6 @@ t_max_err pktpy_handle_float_output(t_pktpy* x, py_GlobalRef pfloat)
 
 error:
     object_error((t_object*)x, "pktpy_handle_float_output failed");
-    pktpy_bang_failure(x);
     return MAX_ERR_GENERIC;
 }
 
@@ -347,7 +346,6 @@ t_max_err pktpy_handle_long_output(t_pktpy* x, py_GlobalRef plong)
 
 error:
     object_error((t_object*)x, "pktpy_handle_long_output failed");
-    pktpy_bang_failure(x);
     return MAX_ERR_GENERIC;
 }
 
@@ -378,7 +376,6 @@ t_max_err pktpy_handle_string_output(t_pktpy* x, py_GlobalRef pstring)
 
 error:
     object_error((t_object*)x, "pktpy_handle_string_output failed");
-    pktpy_bang_failure(x);
     return MAX_ERR_GENERIC;
 }
 
@@ -410,7 +407,6 @@ t_max_err pktpy_handle_bool_output(t_pktpy* x, py_GlobalRef pbool)
 
 error:
     object_error((t_object*)x, "pktpy_handle_bool_output failed");
-    pktpy_bang_failure(x);
     return MAX_ERR_GENERIC;
 }
 
@@ -426,9 +422,8 @@ static t_max_err pktpy_handle_seq_output(t_pktpy* x, py_GlobalRef seq)
 {
     int n = pktpy_seq_len(seq);
     if (n <= 0) {
-        object_error((t_object*)x, "cannot convert an empty list or tuple to atoms");
-        pktpy_bang_failure(x);
-        return MAX_ERR_GENERIC;
+        object_warn((t_object*)x, "empty list or tuple; nothing output");
+        return MAX_ERR_NONE;
     }
 
     t_atom atoms_static[PY_MAX_ELEMS];
@@ -633,8 +628,11 @@ t_max_err pktpy_eval(t_pktpy* x, t_symbol* s, long argc, t_atom* argv)
     bool ok = py_eval(py_argv, NULL);
 
     if (ok) {
-        py_GlobalRef retval = py_retval();
-        pktpy_handle_output(x, retval);
+        // Success means no exception. Only a failed conversion is an error.
+        if (pktpy_handle_output(x, py_retval()) != MAX_ERR_NONE) {
+            pktpy_bang_failure(x);
+            return MAX_ERR_GENERIC;
+        }
         pktpy_bang_success(x);
         return MAX_ERR_NONE;
     } else {

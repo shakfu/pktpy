@@ -4,106 +4,104 @@ A lightweight Python 3.x interpreter for Max/MSP, built with [pocketpy](https://
 
 ## Overview
 
-This project provides two Max externals for Python integration:
+Four Max externals. All `pktpy` and `pktpy_ext` objects share one pocketpy interpreter and one `__main__`.
 
-### `pktpy` - Python Interpreter
+| External | Purpose |
+|-|-|
+| `pktpy` | Run Python: `eval`, `exec`, `import`, files, a text editor |
+| `pktpy_ext` | Write a Max object's behaviour in a Python class, like `js` |
+| `pktpy_code` | Code editor box that sends `exec` / `eval` to a `pktpy` |
+| `pktpy_repl` | Interactive Python console linked to a `pktpy` |
 
-A complete Python interpreter that executes code directly within Max patches. Use it for scripting, data processing, and algorithmic composition.
-
-**Key Features:**
-- Execute Python code via `eval`, `exec`, and `execfile` messages
-- Built-in code editor (double-click the object)
-- Import Python modules and maintain interpreter state across executions
-- Automatic type conversion between Max atoms and Python types (int, float, str, list, tuple, bool)
-- Custom Python API bindings for Max integration
-- Compact binary size (~572KB) with no external dependencies
-
-### `pktpy_ext` - Write Externals in Python
-
-Write Max externals entirely in Python without compiling C code. Think of it as the Python equivalent of Max's `js` object.
-
-**Key Features:**
-- Write Max objects in pure Python using class-based structure
-- Hot reload - edit scripts while Max is running
-- Use any class name with `@api.external` decorator
-- Full Max API access (outlets, inlets, attributes, timing, etc.)
-- Lightweight (~970KB per external, arm64) thanks to pocketpy v2.2.1
-- No compilation needed - instant iteration
-- Built-in code editor with auto-reload on save/close
-
-## Quick Start
-
-### Building from Source
-
-```bash
-# Initial setup (clone submodules and create Max package symlinks)
-make setup
-
-# Build the external
-make build
-
-# Clean build artifacts
-make clean
-```
-
-After building, the external will be available in Max 8/9 via the automatically created symlinks in your Packages directory.
-
-### Development Workflow
-
-The project uses CMake with Max SDK integration. After `make setup`, the project is symlinked to `~/Documents/Max 8/Packages/pktpy` and/or `~/Documents/Max 9/Packages/pktpy`, allowing Max to load the external directly from the build location.
+The `api` module exposes the Max API to Python: posting, atoms, dictionaries, buffers, patchers, `Clock`, `Qelem`, `defer` and more.
 
 ## Usage in Max
 
-### Using `pktpy` (Python Interpreter)
+Each external has a help patch (`help/`) and a reference page (`docs/refpages/pktpy/`).
 
-Create a `pktpy` object and send it messages:
+### `pktpy`
 
-- `bang` - Execute stored Python code
-- `eval <expression>` - Evaluate a Python expression and output the result
-- `exec <statement>` - Execute Python statements
-- `execfile <path>` - Execute a Python file from the filesystem
-- `import <module>` - Import a Python module
-- Double-click to open the built-in code editor
-
-**Outlets** (right to left):
-- Right outlet: Error bang
-- Middle outlet: Success bang
-- Left outlet: Python output (converted to Max atoms)
-
-**Example:**
 ```
-[eval 2 + 2(  ->  [pktpy]  ->  [print]   # outputs: 4
+[eval "2 + 2"(  ->  [pktpy]  ->  [print]     prints 4
 ```
 
-### Using `pktpy_ext` (Write Externals in Python)
+Quote code that has spaces or commas: Max splits an unquoted message into atoms, and only the first is run.
 
-Create a `pktpy_ext` object with a Python script filename:
+| Message | Effect |
+|-|-|
+| `eval <expr>` | Evaluate an expression; its value goes out the left outlet |
+| `exec <code>` | Run statements |
+| `import <module>` | Import a module into `__main__` |
+| `execfile <file>` | Run a `.py` file from the Max search path |
+| `read <file>` | Read a file into the editor without running it |
+| `run` | Run the editor's code |
+| `load <file>` | `read`, then `execfile` |
+| `bang` | Run a short demo |
+| double-click | Open the editor; closing it runs the code |
+
+Attributes: `@name` (patch-wide name; `pktpy_repl` links by it) and `@debug` (post trace messages).
+
+Outlets, left to right:
+
+1. `eval` result: int, float, a symbol for `str`, 0 or 1 for `bool`, a list for a list or tuple
+2. bang on error: Python raised, or the message was malformed. The traceback goes to the Max console.
+3. bang on success: the code ran without raising. `eval` of `None` outputs nothing; a `dict` or other value with no Max form posts a warning and outputs nothing.
+
+### `pktpy_ext`
 
 ```
 [pktpy_ext my_script.py]
 ```
 
-**Python script structure:**
 ```python
 import api
 
 @api.external
 class MyExternal:
     def __init__(self):
-        self.inlets = 1
+        self.inlets = 2
         self.outlets = 1
 
-    def bang(self):
-        api.post("Bang received!")
-        self._outlets[0].int(42)
+    def float(self, f):
+        if self.inlet == 1:          # right inlet
+            self.factor = f
+        else:
+            self._outlets[0].float(f * self.factor)
 ```
 
-**Available messages:**
-- `reload` - Reload the Python script
-- `load <script.py>` - Load a different Python script
-- Double-click to open the built-in code editor (auto-reloads on close)
+- `bang`, `int`, `float` and `list` call methods of the same name; any other message calls the method it names.
+- `self.inlet` is the inlet the message came in on (0 is the left).
+- `reload` runs the script again. Inlets and outlets are added or removed only as their counts change, so the others keep their patch cords.
+- `load <script.py>` switches to another script.
+- Double-click to edit the script; closing the editor saves and reloads it.
 
-**See `examples/pktpy_ext/README.md` for detailed documentation and examples.**
+See `examples/pktpy_ext/README.md`.
+
+### `pktpy_code` and `pktpy_repl`
+
+`[pktpy_code]` is an editor box with Python highlighting; connect its outlet to a `pktpy`. Cmd-Return sends the block at the caret, Shift-Return the line. It is built without a language server (`PYC_LSP` OFF), since Python language servers complete against CPython, not pocketpy.
+
+`[pktpy_repl @pktpy <name>]` is a console that runs code through the `pktpy` with that `@name`; the first `pktpy` without `@name` is `__main__`.
+
+## Building
+
+```bash
+make setup    # clone submodules; symlink the repo into Max 8/9 Packages
+make build    # clean build of all four externals into externals/
+make test     # C/C++ tests (ctest) and Python tests (pytest, through uv)
+```
+
+After `make setup`, Max loads the package from the repo: the repo is symlinked to `~/Documents/Max 8/Packages/pktpy` and/or `~/Documents/Max 9/Packages/pktpy`.
+
+To update the vendored pocketpy, keeping local edits:
+
+```bash
+python3 source/scripts/update_pocketpy.py 2.2.2 --dry-run
+```
+
+### CI and package
+
+`.github/workflows/build.yml` builds and tests on macOS (universal) and Windows. Its `package` job merges both platforms into one Max package with the help, examples and reference pages, uploaded as the `pktpy-package` artifact (`.tar.gz`).
 
 ## Project Structure
 
@@ -115,14 +113,18 @@ source/
 │   │   ├── pktpy_api.h     # Python C API bindings for Max
 │   │   ├── api/            # Per-type Max API bindings (api_*.h)
 │   │   ├── repl.c/h        # py_repl_abi.h interface used by pktpy_repl
-│   │   └── tests/          # repl_test.c
+│   │   ├── convert.c/h     # Python list/tuple to Max atoms
+│   │   ├── deferred.c/h    # api.defer calls kept alive until they run
+│   │   └── tests/          # convert, deferred and repl tests (no Max needed)
 │   ├── pktpy_ext/          # Write-externals-in-Python external
-│   │   └── pktpy_ext.c/h   # Max external for Python-based objects
+│   │   ├── pktpy_ext.c/h   # Max external for Python-based objects
+│   │   ├── call.c/h        # Calls script methods, sets self.inlet
+│   │   └── tests/          # call_test.c (no Max needed)
 │   ├── pktpy_code/         # Python code editor for [pktpy] (mx-code)
 │   │   ├── pktpy_code.cpp  # Editor external
 │   │   ├── py_syntax.*     # tree-sitter-python highlighting
 │   │   ├── core/           # Python environment for the language server
-│   │   ├── lsp/            # LSP client: completion, signatures, diagnostics
+│   │   ├── lsp/            # LSP client (built only with PYC_LSP ON)
 │   │   └── tests/          # C++ unit tests (make test)
 │   └── pktpy_repl/         # Python console linked to a [pktpy] object
 ├── thirdparty/
@@ -132,7 +134,8 @@ source/
 │   └── nlohmann/           # JSON library for the LSP client
 ├── scripts/
 │   ├── update_pocketpy.py  # Update vendored pocketpy, keeping local edits
-│   └── tests/              # pytest tests for update_pocketpy.py
+│   ├── sync_upstream.py    # Merge upstream pktpy_code/pktpy_repl (make sync)
+│   └── tests/              # pytest tests for both scripts
 └── max-sdk-base/           # Max SDK (git submodule)
 examples/
 ├── pktpy/                  # hello.py, used by pktpy.maxhelp
@@ -143,7 +146,8 @@ examples/
 │   └── scale.py            # Multi-inlet example
 └── tests/                  # Python tests for the pktpy external
 help/                       # .maxhelp files, one per external
-patchers/tests/             # Test patches
+docs/refpages/pktpy/        # Reference pages (.maxref.xml), one per external
+patchers/tests/             # Regression patches
 ```
 
 ## About pocketpy
@@ -155,7 +159,8 @@ patchers/tests/             # Test patches
 - macOS (arm64/x86_64) or Windows 10 or 11
 - Max 8 or Max 9
 - CMake 3.19+
-- C11-compatible compiler (Clang/GCC)
+- Clang (macOS) or MSVC (Windows), C11 and C++17
+- `uv`, for the Python tests in `make test`
 
 ## License
 

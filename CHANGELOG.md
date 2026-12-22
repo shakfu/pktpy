@@ -22,6 +22,8 @@
 
 - macOS externals export only `ext_main`. Before, `pktpy` and `pktpy_ext` exported pocketpy's symbols (821 and 908).
 
+- README: documents all four externals, `self.inlet`, `make test` and the CI package. It had the outlets reversed (the middle outlet is error, the right success), and its `eval 2 + 2` example ran only `2`; code is now quoted.
+
 ### Added
 
 - `pktpy_code`: code editor for `[pktpy]`, on the mx-code library (submodule at `source/thirdparty/mx-code`). Copied from mx-code-adapters' `py_code`, renamed because Max class names are global. Built without language-server support (`PYC_LSP` OFF): Python language servers complete against CPython, not pocketpy.
@@ -32,7 +34,7 @@
 
 - CI: `.github/workflows/build.yml` builds and tests on macOS (universal) and Windows.
 
-- CI: a `package` job merges both platforms' externals with `help/`, `examples/pktpy_ext/`, `docs/refpages/` and a generated `package-info.json` into one Max package, uploaded as the `pktpy-package` artifact (`.tar.gz`, which keeps `.mxo` file modes). Its version is the tag on tag builds, otherwise the latest CHANGELOG release plus the commit.
+- CI: a `package` job merges both platforms' externals with `help/`, `examples/pktpy/`, `examples/pktpy_ext/`, `docs/refpages/` and a generated `package-info.json` into one Max package, uploaded as the `pktpy-package` artifact (`.tar.gz`, which keeps `.mxo` file modes). Its version is the tag on tag builds, otherwise the latest CHANGELOG release plus the commit.
 
 - Assist strings for the inlets and outlets of `pktpy` and `pktpy_ext`.
 
@@ -75,6 +77,8 @@
 - `api.defer` and `api.defer_low` could not work. They kept pointers into pocketpy's argument stack, which are reused by the time the call runs; wrote slots into `owner_ptr`, an int; and their bridge treated the Max owner object, which `defer` passes first, as its own data. The call is now kept in `api._deferred` until it runs, so the GC sees it, and `defer` carries only its id. The signature is `api.defer(owner_ptr, callback, *args)`, calling `callback(*args)`: this covers both the documented `(owner_ptr, callback)` form and the old `(owner_ptr, callback, symbol, atomarray)` one.
 
 - `pktpy`: `execfile` leaked its file buffer on every call, and ran a NULL buffer when the file could not be opened. It now frees the buffer and reports the file as unopenable.
+
+- `pktpy`: `eval` of `None` posted an error and banged the success outlet. Side-effect calls such as `eval "api.post('hi')"` return `None`, so each one posted an error. Success now means the code ran without raising. `None` outputs nothing; a `dict`, an empty list or another value with no Max form posts a warning naming the type and outputs nothing. A value whose conversion failed also banged both outlets; it now bangs only the error outlet.
 
 ## [0.0.1]
 

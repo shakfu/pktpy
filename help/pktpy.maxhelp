@@ -1094,13 +1094,47 @@
 										230,
 										306,
 										470.0,
-										34.0
+										20.0
 									],
-									"text": "None, dict and other types: an error in the Max console,\nnothing out the left outlet",
+									"text": "None: nothing out; the right outlet bangs",
 									"numinlets": 1,
 									"numoutlets": 0,
-									"linecount": 2,
+									"linecount": 1,
 									"id": "obj-26"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "message",
+									"patching_rect": [
+										20,
+										336,
+										121.6,
+										22.0
+									],
+									"text": "eval \"dict(a=1)\"",
+									"numinlets": 2,
+									"numoutlets": 1,
+									"outlettype": [
+										""
+									],
+									"id": "obj-27"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "comment",
+									"patching_rect": [
+										230,
+										336,
+										470.0,
+										20.0
+									],
+									"text": "dict, empty list, other types: a warning, nothing out",
+									"numinlets": 1,
+									"numoutlets": 0,
+									"linecount": 1,
+									"id": "obj-28"
 								}
 							}
 						],
@@ -1241,6 +1275,18 @@
 								"patchline": {
 									"source": [
 										"obj-25",
+										0
+									],
+									"destination": [
+										"obj-4",
+										0
+									]
+								}
+							},
+							{
+								"patchline": {
+									"source": [
+										"obj-27",
 										0
 									],
 									"destination": [
