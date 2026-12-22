@@ -1,31 +1,31 @@
-// pyext.c
+// pktpy_ext.c
 // Python external - write Max externals in Python
 
-#include "pyext.h"
+#include "pktpy_ext.h"
 #include "pktpy_api.h"
 
 // ----------------------------------------------------------------------------
 // globals
 
-t_class* pyext_class = NULL;
-static bool pyext_py_initialized = false;
+t_class* pktpy_ext_class = NULL;
+static bool pktpy_ext_py_initialized = false;
 
 // ----------------------------------------------------------------------------
-// PyextOutlet - Simple outlet wrapper for pyext
+// PktpyExtOutlet - Simple outlet wrapper for pktpy_ext
 // We define our own instead of using pktpy's Outlet to avoid conflicts
 
 typedef struct {
     void* outlet;  // Max outlet pointer
-} PyextOutlet;
+} PktpyExtOutlet;
 
-static py_Type g_pyext_outlet_type = 0;
+static py_Type g_pktpy_ext_outlet_type = 0;
 
-// PyextOutlet.int(value)
-static bool pyext_outlet_int(int argc, py_Ref argv) {
+// PktpyExtOutlet.int(value)
+static bool pktpy_ext_outlet_int(int argc, py_Ref argv) {
     PY_CHECK_ARGC(2);  // self + value
     PY_CHECK_ARG_TYPE(1, tp_int);
 
-    PyextOutlet* self = py_touserdata(py_arg(0));  // self is first arg
+    PktpyExtOutlet* self = py_touserdata(py_arg(0));  // self is first arg
     py_i64 value = py_toint(py_arg(1));  // value is second arg
 
     if (self->outlet) {
@@ -36,11 +36,11 @@ static bool pyext_outlet_int(int argc, py_Ref argv) {
     return true;
 }
 
-// PyextOutlet.float(value)
-static bool pyext_outlet_float(int argc, py_Ref argv) {
+// PktpyExtOutlet.float(value)
+static bool pktpy_ext_outlet_float(int argc, py_Ref argv) {
     PY_CHECK_ARGC(2);  // self + value
 
-    PyextOutlet* self = py_touserdata(py_arg(0));  // self is first arg
+    PktpyExtOutlet* self = py_touserdata(py_arg(0));  // self is first arg
     double value = 0.0;
 
     if (py_isint(py_arg(1))) {
@@ -59,11 +59,11 @@ static bool pyext_outlet_float(int argc, py_Ref argv) {
     return true;
 }
 
-// PyextOutlet.bang()
-static bool pyext_outlet_bang(int argc, py_Ref argv) {
+// PktpyExtOutlet.bang()
+static bool pktpy_ext_outlet_bang(int argc, py_Ref argv) {
     PY_CHECK_ARGC(1);  // just self, no other args
 
-    PyextOutlet* self = py_touserdata(py_arg(0));  // self is first arg
+    PktpyExtOutlet* self = py_touserdata(py_arg(0));  // self is first arg
 
     if (self->outlet) {
         outlet_bang(self->outlet);
@@ -73,13 +73,13 @@ static bool pyext_outlet_bang(int argc, py_Ref argv) {
     return true;
 }
 
-// Register PyextOutlet type
-static void pyext_register_outlet_type() {
-    g_pyext_outlet_type = py_newtype("PyextOutlet", tp_object, NULL, NULL);
+// Register PktpyExtOutlet type
+static void pktpy_ext_register_outlet_type() {
+    g_pktpy_ext_outlet_type = py_newtype("PktpyExtOutlet", tp_object, NULL, NULL);
 
-    py_bindmethod(g_pyext_outlet_type, "int", pyext_outlet_int);
-    py_bindmethod(g_pyext_outlet_type, "float", pyext_outlet_float);
-    py_bindmethod(g_pyext_outlet_type, "bang", pyext_outlet_bang);
+    py_bindmethod(g_pktpy_ext_outlet_type, "int", pktpy_ext_outlet_int);
+    py_bindmethod(g_pktpy_ext_outlet_type, "float", pktpy_ext_outlet_float);
+    py_bindmethod(g_pktpy_ext_outlet_type, "bang", pktpy_ext_outlet_bang);
 }
 
 // ----------------------------------------------------------------------------
@@ -87,39 +87,39 @@ static void pyext_register_outlet_type() {
 
 void ext_main(void* r)
 {
-    t_class* c = class_new("pyext", (method)pyext_new, (method)pyext_free,
-                           (long)sizeof(t_pyext), 0L, A_GIMME, 0);
+    t_class* c = class_new("pktpy_ext", (method)pktpy_ext_new, (method)pktpy_ext_free,
+                           (long)sizeof(t_pktpy_ext), 0L, A_GIMME, 0);
 
     // Standard message handlers
-    class_addmethod(c, (method)pyext_bang,     "bang",     0);
-    class_addmethod(c, (method)pyext_int,      "int",      A_LONG,   0);
-    class_addmethod(c, (method)pyext_float,    "float",    A_FLOAT,  0);
-    class_addmethod(c, (method)pyext_list,     "list",     A_GIMME,  0);
-    class_addmethod(c, (method)pyext_anything, "anything", A_GIMME,  0);
+    class_addmethod(c, (method)pktpy_ext_bang,     "bang",     0);
+    class_addmethod(c, (method)pktpy_ext_int,      "int",      A_LONG,   0);
+    class_addmethod(c, (method)pktpy_ext_float,    "float",    A_FLOAT,  0);
+    class_addmethod(c, (method)pktpy_ext_list,     "list",     A_GIMME,  0);
+    class_addmethod(c, (method)pktpy_ext_anything, "anything", A_GIMME,  0);
 
     // Text editor
-    class_addmethod(c, (method)pyext_dblclick, "dblclick", A_CANT,   0);
-    class_addmethod(c, (method)pyext_edclose,  "edclose",  A_CANT,   0);
-    class_addmethod(c, (method)pyext_edsave,   "edsave",   A_CANT,   0);
-    class_addmethod(c, (method)pyext_okclose,  "okclose",  A_CANT,   0);
-    class_addmethod(c, (method)pyext_read,     "read",     A_DEFSYM, 0);
+    class_addmethod(c, (method)pktpy_ext_dblclick, "dblclick", A_CANT,   0);
+    class_addmethod(c, (method)pktpy_ext_edclose,  "edclose",  A_CANT,   0);
+    class_addmethod(c, (method)pktpy_ext_edsave,   "edsave",   A_CANT,   0);
+    class_addmethod(c, (method)pktpy_ext_okclose,  "okclose",  A_CANT,   0);
+    class_addmethod(c, (method)pktpy_ext_read,     "read",     A_DEFSYM, 0);
 
     // Script management
-    class_addmethod(c, (method)pyext_reload,   "reload",   0);
-    class_addmethod(c, (method)pyext_load,     "load",     A_DEFSYM, 0);
+    class_addmethod(c, (method)pktpy_ext_reload,   "reload",   0);
+    class_addmethod(c, (method)pktpy_ext_load,     "load",     A_DEFSYM, 0);
 
     class_register(CLASS_BOX, c);
-    pyext_class = c;
+    pktpy_ext_class = c;
 
-    post("pyext: Python external object loaded");
+    post("pktpy_ext: Python external object loaded");
 }
 
 // ----------------------------------------------------------------------------
-// pyext_init - initialize pocketpy (once globally)
+// pktpy_ext_init - initialize pocketpy (once globally)
 
-t_max_err pyext_init(t_pyext* x)
+t_max_err pktpy_ext_init(t_pktpy_ext* x)
 {
-    if (!pyext_py_initialized) {
+    if (!pktpy_ext_py_initialized) {
         // Initialize pocketpy
         py_initialize();
 
@@ -130,29 +130,29 @@ t_max_err pyext_init(t_pyext* x)
         // Initialize API module
         api_module_initialize();
 
-        // Register our PyextOutlet type
-        pyext_register_outlet_type();
+        // Register our PktpyExtOutlet type
+        pktpy_ext_register_outlet_type();
 
-        pyext_py_initialized = true;
-        post("pyext: pocketpy initialized");
+        pktpy_ext_py_initialized = true;
+        post("pktpy_ext: pocketpy initialized");
     }
     return MAX_ERR_NONE;
 }
 
 // ----------------------------------------------------------------------------
-// pyext_new - object instantiation
+// pktpy_ext_new - object instantiation
 
-void* pyext_new(t_symbol* s, long argc, t_atom* argv)
+void* pktpy_ext_new(t_symbol* s, long argc, t_atom* argv)
 {
-    t_pyext* x = (t_pyext*)object_alloc(pyext_class);
+    t_pktpy_ext* x = (t_pktpy_ext*)object_alloc(pktpy_ext_class);
 
     if (x) {
         // Initialize pocketpy if needed
-        pyext_init(x);
+        pktpy_ext_init(x);
 
         // Initialize instance variables
         snprintf(x->py_instance_name, sizeof(x->py_instance_name),
-                "_pyext_inst_%p", (void*)x);
+                "_pktpy_ext_inst_%p", (void*)x);
         x->py_class_type = -1;
         x->script_name = gensym("");
         x->script_filename[0] = 0;
@@ -172,10 +172,10 @@ void* pyext_new(t_symbol* s, long argc, t_atom* argv)
         x->run_on_close = 1;
 
         // Initialize arrays
-        for (int i = 0; i < PYEXT_MAX_INLETS; i++) {
+        for (int i = 0; i < PKTPY_EXT_MAX_INLETS; i++) {
             x->inlets[i] = NULL;
         }
-        for (int i = 0; i < PYEXT_MAX_OUTLETS; i++) {
+        for (int i = 0; i < PKTPY_EXT_MAX_OUTLETS; i++) {
             x->outlets[i] = NULL;
         }
 
@@ -184,7 +184,7 @@ void* pyext_new(t_symbol* s, long argc, t_atom* argv)
             x->script_name = atom_getsym(argv);
 
             // Try to load the script
-            if (pyext_load_script(x, x->script_name) != MAX_ERR_NONE) {
+            if (pktpy_ext_load_script(x, x->script_name) != MAX_ERR_NONE) {
                 object_error((t_object*)x, "failed to load script: %s",
                            x->script_name->s_name);
                 // Don't fail - allow object to be created
@@ -194,11 +194,11 @@ void* pyext_new(t_symbol* s, long argc, t_atom* argv)
         }
 
         // Setup inlets and outlets based on Python object configuration
-        pyext_setup_inlets_outlets(x);
+        pktpy_ext_setup_inlets_outlets(x);
 
         // Inject outlet wrappers into Python instance
         if (x->py_instance_name[0] != '\0') {
-            pyext_inject_outlets(x);
+            pktpy_ext_inject_outlets(x);
         }
     }
 
@@ -206,9 +206,9 @@ void* pyext_new(t_symbol* s, long argc, t_atom* argv)
 }
 
 // ----------------------------------------------------------------------------
-// pyext_free - cleanup
+// pktpy_ext_free - cleanup
 
-void pyext_free(t_pyext* x)
+void pktpy_ext_free(t_pktpy_ext* x)
 {
     // Remove Python instance from global namespace
     if (x->py_instance_name[0] != '\0') {
@@ -231,18 +231,18 @@ void pyext_free(t_pyext* x)
 }
 
 // ----------------------------------------------------------------------------
-// pyext_find_external_class - find class marked as external
+// pktpy_ext_find_external_class - find class marked as external
 //
 // Searches for external class in this priority order:
-// 1. Check global registry __pyext_external_class__ (set by @api.external decorator)
+// 1. Check global registry __pktpy_ext_external_class__ (set by @api.external decorator)
 // 2. Class named "External" (backward compatibility)
 //
 // Returns: py_GlobalRef to the class, or NULL if not found
 
-py_GlobalRef pyext_find_external_class(t_pyext* x)
+py_GlobalRef pktpy_ext_find_external_class(t_pktpy_ext* x)
 {
     // First priority: Check if a class was registered via @api.external decorator
-    py_GlobalRef registered_class = py_getglobal(py_name("__pyext_external_class__"));
+    py_GlobalRef registered_class = py_getglobal(py_name("__pktpy_ext_external_class__"));
     if (registered_class != NULL) {
         object_post((t_object*)x, "found registered external class via @api.external");
         return registered_class;
@@ -260,9 +260,9 @@ py_GlobalRef pyext_find_external_class(t_pyext* x)
 }
 
 // ----------------------------------------------------------------------------
-// pyext_load_script - load and instantiate Python script
+// pktpy_ext_load_script - load and instantiate Python script
 
-t_max_err pyext_load_script(t_pyext* x, t_symbol* script_name)
+t_max_err pktpy_ext_load_script(t_pktpy_ext* x, t_symbol* script_name)
 {
     t_max_err err;
     t_filehandle fh = NULL;
@@ -321,7 +321,7 @@ t_max_err pyext_load_script(t_pyext* x, t_symbol* script_name)
     }
 
     // Find the external class using flexible detection
-    py_GlobalRef external_class = pyext_find_external_class(x);
+    py_GlobalRef external_class = pktpy_ext_find_external_class(x);
     if (external_class == NULL) {
         object_error((t_object*)x,
                    "script must define an external class:\n"
@@ -351,13 +351,17 @@ t_max_err pyext_load_script(t_pyext* x, t_symbol* script_name)
     // This bypasses property lookups and gets the actual instance variable
     py_GlobalRef instance = py_getglobal(py_name(x->py_instance_name));
 
+    // Defaults for a script that sets neither count.
+    x->num_inlets = 1;
+    x->num_outlets = 1;
+
     // Try to get 'inlets' from instance __dict__
     py_ItemRef inlets_item = py_getdict(instance, py_name("inlets"));
     if (inlets_item != NULL && py_isint(inlets_item)) {
         x->num_inlets = py_toint(inlets_item);
         object_post((t_object*)x, "read inlets from __dict__ = %ld", x->num_inlets);
         if (x->num_inlets < 1) x->num_inlets = 1;
-        if (x->num_inlets > PYEXT_MAX_INLETS) x->num_inlets = PYEXT_MAX_INLETS;
+        if (x->num_inlets > PKTPY_EXT_MAX_INLETS) x->num_inlets = PKTPY_EXT_MAX_INLETS;
     }
 
     // Try to get 'outlets' from instance __dict__
@@ -367,7 +371,7 @@ t_max_err pyext_load_script(t_pyext* x, t_symbol* script_name)
         x->num_outlets = raw_outlets;
         object_post((t_object*)x, "read outlets from __dict__ = %lld", raw_outlets);
         if (x->num_outlets < 1) x->num_outlets = 1;
-        if (x->num_outlets > PYEXT_MAX_OUTLETS) x->num_outlets = PYEXT_MAX_OUTLETS;
+        if (x->num_outlets > PKTPY_EXT_MAX_OUTLETS) x->num_outlets = PKTPY_EXT_MAX_OUTLETS;
     }
 
     sysmem_freehandle(code_handle);
@@ -375,8 +379,8 @@ t_max_err pyext_load_script(t_pyext* x, t_symbol* script_name)
     object_post((t_object*)x, "inlets: %ld, outlets: %ld",
                x->num_inlets, x->num_outlets);
 
-    // Note: Outlets will be created in pyext_setup_inlets_outlets() after this returns
-    // We'll inject outlet wrappers after that in pyext_new()
+    // Note: Outlets will be created in pktpy_ext_setup_inlets_outlets() after this returns
+    // We'll inject outlet wrappers after that in pktpy_ext_new()
 
     return MAX_ERR_NONE;
 
@@ -386,9 +390,56 @@ error:
 }
 
 // ----------------------------------------------------------------------------
-// pyext_reload - reload the Python script
+// pktpy_ext_resize_io - match inlet/outlet counts to the loaded script
+//
+// Adds or removes only the difference, from the right, with Max's dynamic
+// inlet/outlet calls. Unchanged inlets/outlets keep their patch cords.
 
-t_max_err pyext_reload(t_pyext* x)
+static void pktpy_ext_resize_io(t_pktpy_ext* x, long old_inlets, long old_outlets)
+{
+    for (long i = old_outlets; i < x->num_outlets; i++) {
+        x->outlets[i] = outlet_append((t_object*)x, NULL, NULL);
+    }
+    for (long i = old_outlets - 1; i >= x->num_outlets; i--) {
+        outlet_delete(x->outlets[i]);
+        x->outlets[i] = NULL;
+    }
+
+    // No dynamic proxy API exists; proxy_new is the only way to add one.
+    for (long i = old_inlets; i < x->num_inlets; i++) {
+        x->inlets[i] = proxy_new((t_object*)x, i, &x->inlet_num);
+    }
+    for (long i = old_inlets - 1; i >= x->num_inlets && i >= 1; i--) {
+        proxy_delete(x->inlets[i]);
+        x->inlets[i] = NULL;
+    }
+}
+
+// ----------------------------------------------------------------------------
+// pktpy_ext_swap_script - load a script, then resize inlets/outlets on success
+//
+// On failure the previous instance, inlets and outlets stay in place.
+
+static t_max_err pktpy_ext_swap_script(t_pktpy_ext* x, t_symbol* s)
+{
+    long old_inlets = x->num_inlets;
+    long old_outlets = x->num_outlets;
+
+    t_max_err err = pktpy_ext_load_script(x, s);
+    if (err != MAX_ERR_NONE) {
+        return err;
+    }
+    x->script_name = s;
+
+    pktpy_ext_resize_io(x, old_inlets, old_outlets);
+    pktpy_ext_inject_outlets(x);
+    return MAX_ERR_NONE;
+}
+
+// ----------------------------------------------------------------------------
+// pktpy_ext_reload - reload the Python script
+
+t_max_err pktpy_ext_reload(t_pktpy_ext* x)
 {
     if (x->script_name == gensym("")) {
         object_error((t_object*)x, "no script to reload");
@@ -396,51 +447,17 @@ t_max_err pyext_reload(t_pyext* x)
     }
 
     object_post((t_object*)x, "reloading script: %s", x->script_name->s_name);
-
-    // Clear current instance from globals
-    if (x->py_instance_name[0] != '\0') {
-        py_Ref r0 = py_getreg(0);
-        py_newnone(r0);
-        py_setglobal(py_name(x->py_instance_name), r0);
+    t_max_err err = pktpy_ext_swap_script(x, x->script_name);
+    if (err == MAX_ERR_NONE) {
+        object_post((t_object*)x, "script reloaded successfully");
     }
-
-    // Clean up old inlets/outlets before recreating them
-    // Free inlet proxies (skip first inlet which is the main inlet)
-    for (int i = 1; i < x->num_inlets; i++) {
-        if (x->inlets[i] != NULL) {
-            object_free(x->inlets[i]);
-            x->inlets[i] = NULL;
-        }
-    }
-
-    // Free outlets
-    for (int i = 0; i < x->num_outlets; i++) {
-        if (x->outlets[i] != NULL) {
-            outlet_delete(x->outlets[i]);
-            x->outlets[i] = NULL;
-        }
-    }
-
-    // Reload the script - this will update num_inlets and num_outlets
-    t_max_err err = pyext_load_script(x, x->script_name);
-    if (err != MAX_ERR_NONE) {
-        return err;
-    }
-
-    // Recreate inlets and outlets with potentially new counts
-    pyext_setup_inlets_outlets(x);
-
-    // Inject outlet wrappers into the new Python instance
-    pyext_inject_outlets(x);
-
-    object_post((t_object*)x, "script reloaded successfully");
-    return MAX_ERR_NONE;
+    return err;
 }
 
 // ----------------------------------------------------------------------------
-// pyext_load - load a new Python script
+// pktpy_ext_load - load a new Python script
 
-t_max_err pyext_load(t_pyext* x, t_symbol* s)
+t_max_err pktpy_ext_load(t_pktpy_ext* x, t_symbol* s)
 {
     if (s == gensym("") || s == NULL) {
         object_error((t_object*)x, "load requires a filename argument");
@@ -448,52 +465,17 @@ t_max_err pyext_load(t_pyext* x, t_symbol* s)
     }
 
     object_post((t_object*)x, "loading script: %s", s->s_name);
-
-    // Clear current instance from globals
-    if (x->py_instance_name[0] != '\0') {
-        py_Ref r0 = py_getreg(0);
-        py_newnone(r0);
-        py_setglobal(py_name(x->py_instance_name), r0);
+    t_max_err err = pktpy_ext_swap_script(x, s);
+    if (err == MAX_ERR_NONE) {
+        object_post((t_object*)x, "script loaded successfully");
     }
-
-    // Clean up old inlets/outlets before recreating them
-    // Free inlet proxies (skip first inlet which is the main inlet)
-    for (int i = 1; i < x->num_inlets; i++) {
-        if (x->inlets[i] != NULL) {
-            object_free(x->inlets[i]);
-            x->inlets[i] = NULL;
-        }
-    }
-
-    // Free outlets
-    for (int i = 0; i < x->num_outlets; i++) {
-        if (x->outlets[i] != NULL) {
-            outlet_delete(x->outlets[i]);
-            x->outlets[i] = NULL;
-        }
-    }
-
-    // Update script name and load the new script
-    x->script_name = s;
-    t_max_err err = pyext_load_script(x, s);
-    if (err != MAX_ERR_NONE) {
-        return err;
-    }
-
-    // Recreate inlets and outlets with potentially new counts
-    pyext_setup_inlets_outlets(x);
-
-    // Inject outlet wrappers into the new Python instance
-    pyext_inject_outlets(x);
-
-    object_post((t_object*)x, "script loaded successfully");
-    return MAX_ERR_NONE;
+    return err;
 }
 
 // ----------------------------------------------------------------------------
-// pyext_setup_inlets_outlets - create inlets and outlets
+// pktpy_ext_setup_inlets_outlets - create inlets and outlets
 
-t_max_err pyext_setup_inlets_outlets(t_pyext* x)
+t_max_err pktpy_ext_setup_inlets_outlets(t_pktpy_ext* x)
 {
     // Create outlets (right to left)
     for (long i = x->num_outlets - 1; i >= 0; i--) {
@@ -509,9 +491,9 @@ t_max_err pyext_setup_inlets_outlets(t_pyext* x)
 }
 
 // ----------------------------------------------------------------------------
-// pyext_inject_outlets - inject outlet wrapper objects into Python instance
+// pktpy_ext_inject_outlets - inject outlet wrapper objects into Python instance
 
-t_max_err pyext_inject_outlets(t_pyext* x)
+t_max_err pktpy_ext_inject_outlets(t_pktpy_ext* x)
 {
     if (x->py_instance_name[0] == '\0') {
         return MAX_ERR_GENERIC;
@@ -528,16 +510,16 @@ t_max_err pyext_inject_outlets(t_pyext* x)
     py_Ref outlets_list = py_getreg(0);
     py_newlistn(outlets_list, x->num_outlets);
 
-    // Populate the list with PyextOutlet objects
+    // Populate the list with PktpyExtOutlet objects
     for (long i = 0; i < x->num_outlets; i++) {
         py_Ref outlet_item = py_list_getitem(outlets_list, i);
 
-        // Create PyextOutlet object with userdata
-        PyextOutlet* outlet_obj = py_newobject(outlet_item, g_pyext_outlet_type, 0, sizeof(PyextOutlet));
+        // Create PktpyExtOutlet object with userdata
+        PktpyExtOutlet* outlet_obj = py_newobject(outlet_item, g_pktpy_ext_outlet_type, 0, sizeof(PktpyExtOutlet));
         if (outlet_obj) {
             outlet_obj->outlet = x->outlets[i];
         } else {
-            object_error((t_object*)x, "failed to allocate PyextOutlet for outlet %ld", i);
+            object_error((t_object*)x, "failed to allocate PktpyExtOutlet for outlet %ld", i);
         }
     }
 
@@ -550,9 +532,9 @@ t_max_err pyext_inject_outlets(t_pyext* x)
 }
 
 // ----------------------------------------------------------------------------
-// pyext_call_method_noargs - call Python method with no arguments
+// pktpy_ext_call_method_noargs - call Python method with no arguments
 
-t_max_err pyext_call_method_noargs(t_pyext* x, const char* method_name)
+t_max_err pktpy_ext_call_method_noargs(t_pktpy_ext* x, const char* method_name)
 {
     if (x->py_instance_name[0] == '\0') {
         object_error((t_object*)x, "no Python instance");
@@ -586,9 +568,9 @@ t_max_err pyext_call_method_noargs(t_pyext* x, const char* method_name)
 }
 
 // ----------------------------------------------------------------------------
-// pyext_call_method - call Python method with arguments
+// pktpy_ext_call_method - call Python method with arguments
 
-t_max_err pyext_call_method(t_pyext* x, const char* method_name,
+t_max_err pktpy_ext_call_method(t_pktpy_ext* x, const char* method_name,
                            long argc, t_atom* argv)
 {
     if (x->py_instance_name[0] == '\0') {
@@ -655,40 +637,40 @@ t_max_err pyext_call_method(t_pyext* x, const char* method_name,
 // ----------------------------------------------------------------------------
 // Message handlers
 
-void pyext_bang(t_pyext* x)
+void pktpy_ext_bang(t_pktpy_ext* x)
 {
     long inlet = proxy_getinlet((t_object*)x);
-    pyext_call_method_noargs(x, "bang");
+    pktpy_ext_call_method_noargs(x, "bang");
 }
 
-void pyext_int(t_pyext* x, long n)
+void pktpy_ext_int(t_pktpy_ext* x, long n)
 {
     long inlet = proxy_getinlet((t_object*)x);
     t_atom a;
     atom_setlong(&a, n);
-    pyext_call_method(x, "int", 1, &a);
+    pktpy_ext_call_method(x, "int", 1, &a);
 }
 
-void pyext_float(t_pyext* x, double f)
+void pktpy_ext_float(t_pktpy_ext* x, double f)
 {
     long inlet = proxy_getinlet((t_object*)x);
     t_atom a;
     atom_setfloat(&a, f);
-    pyext_call_method(x, "float", 1, &a);
+    pktpy_ext_call_method(x, "float", 1, &a);
 }
 
-void pyext_list(t_pyext* x, t_symbol* s, long argc, t_atom* argv)
+void pktpy_ext_list(t_pktpy_ext* x, t_symbol* s, long argc, t_atom* argv)
 {
     long inlet = proxy_getinlet((t_object*)x);
-    pyext_call_method(x, "list", argc, argv);
+    pktpy_ext_call_method(x, "list", argc, argv);
 }
 
-void pyext_anything(t_pyext* x, t_symbol* s, long argc, t_atom* argv)
+void pktpy_ext_anything(t_pktpy_ext* x, t_symbol* s, long argc, t_atom* argv)
 {
     long inlet = proxy_getinlet((t_object*)x);
 
     // Try to call method with the message name
-    pyext_call_method(x, s->s_name, argc, argv);
+    pktpy_ext_call_method(x, s->s_name, argc, argv);
 }
 
 // ----------------------------------------------------------------------------
@@ -697,7 +679,7 @@ void pyext_anything(t_pyext* x, t_symbol* s, long argc, t_atom* argv)
 /**
  * @brief Double-click handler - opens code editor
  */
-void pyext_dblclick(t_pyext* x)
+void pktpy_ext_dblclick(t_pktpy_ext* x)
 {
     if (x->code_editor) {
         // Editor already exists, make it visible
@@ -709,14 +691,14 @@ void pyext_dblclick(t_pyext* x)
         // Load the script file content if we have a loaded script
         if (x->script_name != gensym("") && x->script_pathname[0] != 0) {
             // Read the file
-            pyext_doread(x, x->script_name, 0, NULL);
+            pktpy_ext_doread(x, x->script_name, 0, NULL);
             // Set the text in editor
             object_method(x->code_editor, gensym("settext"), *x->code, gensym("utf-8"));
         }
 
         object_attr_setchar(x->code_editor, gensym("scratch"), 1);
         char title[256];
-        snprintf(title, sizeof(title), "pyext: %s", x->script_name->s_name);
+        snprintf(title, sizeof(title), "pktpy_ext: %s", x->script_name->s_name);
         object_attr_setsym(x->code_editor, gensym("title"), gensym(title));
     }
 }
@@ -724,7 +706,7 @@ void pyext_dblclick(t_pyext* x)
 /**
  * @brief Editor close handler - preserves text and optionally reloads
  */
-void pyext_edclose(t_pyext* x, char** text, long size)
+void pktpy_ext_edclose(t_pktpy_ext* x, char** text, long size)
 {
     // Free old code buffer
     if (x->code) {
@@ -751,14 +733,14 @@ void pyext_edclose(t_pyext* x, char** text, long size)
             }
         }
         // Reload the script
-        pyext_reload(x);
+        pktpy_ext_reload(x);
     }
 }
 
 /**
  * @brief Editor save handler - optionally reloads on save
  */
-t_max_err pyext_edsave(t_pyext* x, char** text, long size)
+t_max_err pktpy_ext_edsave(t_pktpy_ext* x, char** text, long size)
 {
     if (x->run_on_save) {
         object_post((t_object*)x, "run-on-save: reloading script");
@@ -781,7 +763,7 @@ t_max_err pyext_edsave(t_pyext* x, char** text, long size)
                 sysfile_write(fh, &write_size, *x->code);
                 sysfile_close(fh);
                 // Reload the script
-                pyext_reload(x);
+                pktpy_ext_reload(x);
             } else {
                 object_error((t_object*)x, "failed to save script");
                 return MAX_ERR_GENERIC;
@@ -794,7 +776,7 @@ t_max_err pyext_edsave(t_pyext* x, char** text, long size)
 /**
  * @brief Configure editor close behavior
  */
-void pyext_okclose(t_pyext* x, char* s, short* result)
+void pktpy_ext_okclose(t_pktpy_ext* x, char* s, short* result)
 {
     *result = 3; // Don't put up a dialog
 }
@@ -802,15 +784,15 @@ void pyext_okclose(t_pyext* x, char* s, short* result)
 /**
  * @brief Read script file into editor
  */
-void pyext_read(t_pyext* x, t_symbol* s)
+void pktpy_ext_read(t_pktpy_ext* x, t_symbol* s)
 {
-    defer((t_object*)x, (method)pyext_doread, s, 0, NULL);
+    defer((t_object*)x, (method)pktpy_ext_doread, s, 0, NULL);
 }
 
 /**
  * @brief Deferred read function
  */
-void pyext_doread(t_pyext* x, t_symbol* s, long argc, t_atom* argv)
+void pktpy_ext_doread(t_pktpy_ext* x, t_symbol* s, long argc, t_atom* argv)
 {
     t_max_err err;
     t_filehandle fh;
@@ -847,9 +829,9 @@ void pyext_doread(t_pyext* x, t_symbol* s, long argc, t_atom* argv)
 }
 
 // ----------------------------------------------------------------------------
-// pyext_error - formatted error message
+// pktpy_ext_error - formatted error message
 
-void pyext_error(t_pyext* x, const char* fmt, ...)
+void pktpy_ext_error(t_pktpy_ext* x, const char* fmt, ...)
 {
     char buf[512];
     va_list args;

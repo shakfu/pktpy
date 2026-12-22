@@ -1,8 +1,8 @@
-// pyext.h
+// pktpy_ext.h
 // Python external - write Max externals in Python
 
-#ifndef PYEXT_H
-#define PYEXT_H
+#ifndef PKTPY_EXT_H
+#define PKTPY_EXT_H
 
 // ----------------------------------------------------------------------------
 // includes
@@ -18,13 +18,13 @@
 // ----------------------------------------------------------------------------
 // constants
 
-#define PYEXT_MAX_INLETS 16
-#define PYEXT_MAX_OUTLETS 16
+#define PKTPY_EXT_MAX_INLETS 16
+#define PKTPY_EXT_MAX_OUTLETS 16
 
 // ----------------------------------------------------------------------------
 // data structure
 
-typedef struct t_pyext {
+typedef struct t_pktpy_ext {
     t_object ob;                              // Max object header
 
     // Python instance
@@ -49,48 +49,48 @@ typedef struct t_pyext {
     // Inlets and outlets
     long num_inlets;                          // Number of inlets
     long num_outlets;                         // Number of outlets
-    void* inlets[PYEXT_MAX_INLETS];           // Inlet proxies
-    void* outlets[PYEXT_MAX_OUTLETS];         // Outlet pointers
+    void* inlets[PKTPY_EXT_MAX_INLETS];           // Inlet proxies
+    void* outlets[PKTPY_EXT_MAX_OUTLETS];         // Outlet pointers
     long inlet_num;                           // Current inlet number
 
-} t_pyext;
+} t_pktpy_ext;
 
 // ----------------------------------------------------------------------------
 // function declarations
 
 // lifecycle
 void ext_main(void* r);
-void* pyext_new(t_symbol* s, long argc, t_atom* argv);
-void pyext_free(t_pyext* x);
-t_max_err pyext_init(t_pyext* x);
+void* pktpy_ext_new(t_symbol* s, long argc, t_atom* argv);
+void pktpy_ext_free(t_pktpy_ext* x);
+t_max_err pktpy_ext_init(t_pktpy_ext* x);
 
 // message handlers
-void pyext_bang(t_pyext* x);
-void pyext_int(t_pyext* x, long n);
-void pyext_float(t_pyext* x, double f);
-void pyext_list(t_pyext* x, t_symbol* s, long argc, t_atom* argv);
-void pyext_anything(t_pyext* x, t_symbol* s, long argc, t_atom* argv);
+void pktpy_ext_bang(t_pktpy_ext* x);
+void pktpy_ext_int(t_pktpy_ext* x, long n);
+void pktpy_ext_float(t_pktpy_ext* x, double f);
+void pktpy_ext_list(t_pktpy_ext* x, t_symbol* s, long argc, t_atom* argv);
+void pktpy_ext_anything(t_pktpy_ext* x, t_symbol* s, long argc, t_atom* argv);
 
 // text editor
-void pyext_dblclick(t_pyext* x);
-void pyext_edclose(t_pyext* x, char** text, long size);
-t_max_err pyext_edsave(t_pyext* x, char** text, long size);
-void pyext_okclose(t_pyext* x, char* s, short* result);
-void pyext_read(t_pyext* x, t_symbol* s);
-void pyext_doread(t_pyext* x, t_symbol* s, long argc, t_atom* argv);
+void pktpy_ext_dblclick(t_pktpy_ext* x);
+void pktpy_ext_edclose(t_pktpy_ext* x, char** text, long size);
+t_max_err pktpy_ext_edsave(t_pktpy_ext* x, char** text, long size);
+void pktpy_ext_okclose(t_pktpy_ext* x, char* s, short* result);
+void pktpy_ext_read(t_pktpy_ext* x, t_symbol* s);
+void pktpy_ext_doread(t_pktpy_ext* x, t_symbol* s, long argc, t_atom* argv);
 
 // script management
-t_max_err pyext_load_script(t_pyext* x, t_symbol* script_name);
-t_max_err pyext_reload(t_pyext* x);
-t_max_err pyext_load(t_pyext* x, t_symbol* s);
-t_max_err pyext_inject_outlets(t_pyext* x);
+t_max_err pktpy_ext_load_script(t_pktpy_ext* x, t_symbol* script_name);
+t_max_err pktpy_ext_reload(t_pktpy_ext* x);
+t_max_err pktpy_ext_load(t_pktpy_ext* x, t_symbol* s);
+t_max_err pktpy_ext_inject_outlets(t_pktpy_ext* x);
 
 // Python method routing
-t_max_err pyext_call_method(t_pyext* x, const char* method_name, long argc, t_atom* argv);
-t_max_err pyext_call_method_noargs(t_pyext* x, const char* method_name);
+t_max_err pktpy_ext_call_method(t_pktpy_ext* x, const char* method_name, long argc, t_atom* argv);
+t_max_err pktpy_ext_call_method_noargs(t_pktpy_ext* x, const char* method_name);
 
 // utility
-t_max_err pyext_setup_inlets_outlets(t_pyext* x);
-void pyext_error(t_pyext* x, const char* fmt, ...);
+t_max_err pktpy_ext_setup_inlets_outlets(t_pktpy_ext* x);
+void pktpy_ext_error(t_pktpy_ext* x, const char* fmt, ...);
 
-#endif // PYEXT_H
+#endif // PKTPY_EXT_H

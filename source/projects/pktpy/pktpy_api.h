@@ -805,7 +805,7 @@ static bool api_atom_gettext(int argc, py_Ref argv) {
 }
 
 // ----------------------------------------------------------------------------
-// @external decorator for pyext
+// @external decorator for pktpy_ext
 // Registers the decorated class as an external in the global registry
 
 static bool external_decorator(int argc, py_Ref argv) {
@@ -819,8 +819,8 @@ static bool external_decorator(int argc, py_Ref argv) {
     py_setattr(cls, py_name("__is_external__"), r0);
 
     // Register this class as the external class in a well-known global variable
-    // We use __pyext_external_class__ as the registry name
-    py_setglobal(py_name("__pyext_external_class__"), cls);
+    // We use __pktpy_ext_external_class__ as the registry name
+    py_setglobal(py_name("__pktpy_ext_external_class__"), cls);
 
     // Return the class unchanged
     py_assign(py_retval(), cls);

@@ -67,7 +67,7 @@ if (CMAKE_SYSTEM_NAME STREQUAL "Darwin")
     endif()
 endif()
 
-list(APPEND BUILD_TARGETS pktpy pyext pktpy_code pktpy_repl)
+list(APPEND BUILD_TARGETS pktpy pktpy_ext pktpy_code pktpy_repl)
 
 # build shared thirdparty dependencies
 add_subdirectory(${THIRDPARTY_DEPS})

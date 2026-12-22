@@ -1,17 +1,17 @@
-# pyext - Python Externals for Max/MSP
+# pktpy_ext - Python Externals for Max/MSP
 
 Write Max/MSP externals in Python without compiling C code!
 
 ## Overview
 
-`pyext` is a Max external that allows you to write Max object behavior entirely in Python using the embedded pocketpy interpreter. Think of it as the Python equivalent of Max's `js` object - rapid development, hot reloading, and full access to the Max API, but with Python's clean syntax and extensive ecosystem.
+`pktpy_ext` is a Max external that allows you to write Max object behavior entirely in Python using the embedded pocketpy interpreter. Think of it as the Python equivalent of Max's `js` object - rapid development, hot reloading, and full access to the Max API, but with Python's clean syntax and extensive ecosystem.
 
 **Key Features:**
 - Write Max externals in pure Python
 - Hot reload - edit scripts while Max is running
 - Use any class name with `@api.external` decorator
 - Full Max API access (outlets, inlets, attributes, timing, etc.)
-- Lightweight (~815KB) thanks to pocketpy v2.0.8
+- Lightweight (~970KB, arm64) thanks to pocketpy v2.2.1
 - No compilation needed - instant iteration
 - Similar workflow to Max's built-in `js` object
 
@@ -50,7 +50,7 @@ class MyCustomExternal:
 
 **Why use the decorator?**
 - [x] Use descriptive, meaningful class names
-- [x] Multiple pyext scripts can coexist without naming conflicts
+- [x] Multiple pktpy_ext scripts can coexist without naming conflicts
 - [x] More Pythonic and modern
 - [x] Future-proof for advanced features
 
@@ -157,14 +157,14 @@ class OutputExample:
 
 > **Note:** Additional outlet methods for lists and messages will be added in future versions.
 
-## Using pyext in Max
+## Using pktpy_ext in Max
 
-### Creating a pyext Object
+### Creating a pktpy_ext Object
 
-In your Max patch, create a `pyext` object with your script filename:
+In your Max patch, create a `pktpy_ext` object with your script filename:
 
 ```
-[pyext custom_counter.py]
+[pktpy_ext custom_counter.py]
 ```
 
 The script will be loaded from Max's search path (same as `js` object behavior).
@@ -174,10 +174,10 @@ The script will be loaded from Max's search path (same as `js` object behavior).
 Connect Max objects to send messages to your Python external:
 
 ```
-[bang]                    → [pyext custom_counter.py] → [print]
-[42]                      → [pyext custom_counter.py] → [number]
-[set 100]                 → [pyext custom_counter.py]
-[custom_message 5.5]      → [pyext custom_counter.py]
+[bang]                    → [pktpy_ext custom_counter.py] → [print]
+[42]                      → [pktpy_ext custom_counter.py] → [number]
+[set 100]                 → [pktpy_ext custom_counter.py]
+[custom_message 5.5]      → [pktpy_ext custom_counter.py]
 ```
 
 ### File Location
@@ -215,7 +215,7 @@ class SimpleOscillator:
 |
 [set_freq $1]
 |
-[pyext my_osc.py]
+[pktpy_ext my_osc.py]
 |
 [flonum]
 ```
@@ -243,7 +243,7 @@ This directory contains several example scripts demonstrating different features
 
 ## API Module Reference
 
-The `api` module provides access to Max functionality. Import it in every pyext script:
+The `api` module provides access to Max functionality. Import it in every pktpy_ext script:
 
 ```python
 import api
@@ -279,9 +279,9 @@ The `api` module provides extensive Max API bindings including:
 
 ### Built-in Text Editor
 
-Double-click any `pyext` object to open the built-in code editor:
+Double-click any `pktpy_ext` object to open the built-in code editor:
 
-1. **Double-click** the `pyext` object in your patch
+1. **Double-click** the `pktpy_ext` object in your patch
 2. **Edit** your Python code directly in the editor
 3. **Save** (Cmd-S / Ctrl-S) to save changes
 4. **Close** the editor - script automatically reloads
@@ -293,7 +293,7 @@ This provides immediate feedback for rapid prototyping!
 Send the `reload` message to manually reload your script without closing the editor:
 
 ```
-[reload( → [pyext my_script.py]
+[reload( → [pktpy_ext my_script.py]
 ```
 
 **Use cases:**
@@ -306,7 +306,7 @@ Send the `reload` message to manually reload your script without closing the edi
 Load a different script file at runtime:
 
 ```
-[load other_script.py( → [pyext]
+[load other_script.py( → [pktpy_ext]
 ```
 
 This allows dynamic script switching without recreating the object.
@@ -315,7 +315,7 @@ This allows dynamic script switching without recreating the object.
 
 **Recommended workflow for rapid development:**
 
-1. **In Max**: Create `[pyext my_script.py]` object
+1. **In Max**: Create `[pktpy_ext my_script.py]` object
 2. **Double-click** to open built-in editor
 3. **Write code** with immediate console feedback via `api.post()`
 4. **Close editor** to reload and test
@@ -324,7 +324,7 @@ This allows dynamic script switching without recreating the object.
 **Alternative workflow (external editor):**
 
 1. Edit Python files in your favorite IDE (VS Code, PyCharm, Sublime)
-2. Send `reload` message to pyext object
+2. Send `reload` message to pktpy_ext object
 3. Test changes in Max
 
 > **Tip:** Use `api.post()` liberally for debugging - it's like `console.log()` for Max!
@@ -379,7 +379,7 @@ class SafeDivider:
 
 ## Comparison with js Object
 
-| Feature | pyext | js |
+| Feature | pktpy_ext | js |
 |---------|-------|-----|
 | Language | Python (pocketpy) | JavaScript (V8) |
 | File size | ~815KB | ~2-3MB |
@@ -422,7 +422,7 @@ class SafeDivider:
 
 ## Python Limitations
 
-pyext uses **pocketpy v2.0.8**, a lightweight Python interpreter. Be aware of these limitations:
+pktpy_ext uses **pocketpy v2.2.1**, a lightweight Python interpreter. Be aware of these limitations:
 
 - [x] **Supported**: Core Python 3.x syntax, classes, functions, standard types
 - [x] **Supported**: Basic standard library (math, random, etc.)
@@ -435,7 +435,7 @@ For most Max/MSP use cases (data processing, algorithmic composition, control lo
 ## Resources
 
 - **Full API Reference**: `source/projects/pktpy/pktpy_api.h`
-- **Implementation Details**: `docs/pyext-implementation-summary.md`
+- **Implementation Details**: `docs/pktpy_ext-implementation-summary.md`
 - **pocketpy Documentation**: [https://pocketpy.dev](https://pocketpy.dev)
 
 ## Contributing

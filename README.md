@@ -1,6 +1,6 @@
 # pktpy -- pocketpy externals for Max/MSP
 
-A lightweight Python 3.x interpreter for Max/MSP, built with [pocketpy](https://github.com/pocketpy/pocketpy) v2.0.8.
+A lightweight Python 3.x interpreter for Max/MSP, built with [pocketpy](https://github.com/pocketpy/pocketpy) v2.2.1.
 
 ## Overview
 
@@ -18,7 +18,7 @@ A complete Python interpreter that executes code directly within Max patches. Us
 - Custom Python API bindings for Max integration
 - Compact binary size (~572KB) with no external dependencies
 
-### `pyext` - Write Externals in Python
+### `pktpy_ext` - Write Externals in Python
 
 Write Max externals entirely in Python without compiling C code. Think of it as the Python equivalent of Max's `js` object.
 
@@ -27,7 +27,7 @@ Write Max externals entirely in Python without compiling C code. Think of it as 
 - Hot reload - edit scripts while Max is running
 - Use any class name with `@api.external` decorator
 - Full Max API access (outlets, inlets, attributes, timing, etc.)
-- Lightweight (~815KB) thanks to pocketpy v2.0.8
+- Lightweight (~970KB per external, arm64) thanks to pocketpy v2.2.1
 - No compilation needed - instant iteration
 - Built-in code editor with auto-reload on save/close
 
@@ -75,12 +75,12 @@ Create a `pktpy` object and send it messages:
 [eval 2 + 2(  ->  [pktpy]  ->  [print]   # outputs: 4
 ```
 
-### Using `pyext` (Write Externals in Python)
+### Using `pktpy_ext` (Write Externals in Python)
 
-Create a `pyext` object with a Python script filename:
+Create a `pktpy_ext` object with a Python script filename:
 
 ```
-[pyext my_script.py]
+[pktpy_ext my_script.py]
 ```
 
 **Python script structure:**
@@ -103,28 +103,46 @@ class MyExternal:
 - `load <script.py>` - Load a different Python script
 - Double-click to open the built-in code editor (auto-reloads on close)
 
-**See `examples/pyext/README.md` for detailed documentation and examples.**
+**See `examples/pktpy_ext/README.md` for detailed documentation and examples.**
 
 ## Project Structure
 
 ```
 source/
 ├── projects/
-│   ├── pktpy/          # Python interpreter external
-│   │   ├── pktpy.c/h   # Max external with message handlers
-│   │   ├── pktpy_api.h # Python C API bindings for Max
-│   │   └── tests/      # Standalone pocketpy C API examples
-│   └── pyext/          # Write-externals-in-Python external
-│       └── pyext.c/h   # Max external for Python-based objects
+│   ├── pktpy/              # Python interpreter external
+│   │   ├── pktpy.c/h       # Max external with message handlers
+│   │   ├── pktpy_api.h     # Python C API bindings for Max
+│   │   ├── api/            # Per-type Max API bindings (api_*.h)
+│   │   ├── repl.c/h        # py_repl_abi.h interface used by pktpy_repl
+│   │   └── tests/          # repl_test.c
+│   ├── pktpy_ext/          # Write-externals-in-Python external
+│   │   └── pktpy_ext.c/h   # Max external for Python-based objects
+│   ├── pktpy_code/         # Python code editor for [pktpy] (mx-code)
+│   │   ├── pktpy_code.cpp  # Editor external
+│   │   ├── py_syntax.*     # tree-sitter-python highlighting
+│   │   ├── core/           # Python environment for the language server
+│   │   ├── lsp/            # LSP client: completion, signatures, diagnostics
+│   │   └── tests/          # C++ unit tests (make test)
+│   └── pktpy_repl/         # Python console linked to a [pktpy] object
 ├── thirdparty/
-│   └── pocketpy/       # pocketpy v2.0.8 (git submodule)
-├── max-sdk-base/       # Max SDK (git submodule)
-└── examples/
-    └── pyext/          # Example Python scripts for pyext
-        ├── README.md   # Complete pyext documentation
-        ├── simple.py   # Basic example
-        ├── counter.py  # Counter with state
-        └── scale.py    # Multi-inlet example
+│   ├── pocketpy/           # pocketpy v2.2.1 (vendored)
+│   ├── mx-code/            # Max code editor and console UI (git submodule)
+│   ├── tree-sitter-python/ # Python grammar for pktpy_code
+│   └── nlohmann/           # JSON library for the LSP client
+├── scripts/
+│   ├── update_pocketpy.py  # Update vendored pocketpy, keeping local edits
+│   └── tests/              # pytest tests for update_pocketpy.py
+└── max-sdk-base/           # Max SDK (git submodule)
+examples/
+├── pktpy_ext/              # Example scripts for pktpy_ext
+│   ├── README.md           # Complete pktpy_ext documentation
+│   ├── simple.py           # Basic example
+│   ├── counter.py          # Counter with state
+│   └── scale.py            # Multi-inlet example
+└── tests/                  # Python tests for the pktpy external
+help/                       # .maxhelp files, one per external
+patchers/tests/             # Test patches
 ```
 
 ## About pocketpy

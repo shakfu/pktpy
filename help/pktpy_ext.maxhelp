@@ -91,7 +91,7 @@
 					"numoutlets" : 2,
 					"outlettype" : [ "", "" ],
 					"patching_rect" : [ 245.0, 202.0, 91.0, 22.0 ],
-					"text" : "pyext simple.py"
+					"text" : "pktpy_ext simple.py"
 				}
 
 			}
@@ -140,7 +140,7 @@
 			}
  ],
 		"dependency_cache" : [ 			{
-				"name" : "pyext.mxo",
+				"name" : "pktpy_ext.mxo",
 				"type" : "iLaX"
 			}
  ],
