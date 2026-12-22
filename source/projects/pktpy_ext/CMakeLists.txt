@@ -14,6 +14,8 @@ file(GLOB PROJECT_SRC
 	"*.c"
     "*.cpp"
 )
+# pktpy_api.h, shared with pktpy, calls into deferred.c.
+list(APPEND PROJECT_SRC ${CMAKE_CURRENT_SOURCE_DIR}/../pktpy/deferred.c)
 
 include_directories(
 	"${MAX_SDK_INCLUDES}"
@@ -44,6 +46,13 @@ target_link_libraries(
 
 
 include(${CMAKE_CURRENT_SOURCE_DIR}/../../max-sdk-base/script/max-posttarget.cmake)
+
+
+# call.c against pocketpy, without Max: it calls no Max functions.
+add_executable(pktpy_ext_call_test tests/call_test.c call.c)
+target_include_directories(pktpy_ext_call_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${MAX_SDK_INCLUDES})
+target_link_libraries(pktpy_ext_call_test PRIVATE pocketpy)
+add_test(NAME pktpy_ext_call_test COMMAND pktpy_ext_call_test)
 
 if (APPLE)
     # Export only the entry point: pocketpy's symbols stay private.

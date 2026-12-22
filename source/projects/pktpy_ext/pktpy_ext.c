@@ -2,6 +2,7 @@
 // Python external - write Max externals in Python
 
 #include "pktpy_ext.h"
+#include "call.h"
 #include "pktpy_api.h"
 
 // ----------------------------------------------------------------------------
@@ -85,6 +86,19 @@ static void pktpy_ext_register_outlet_type() {
 // ----------------------------------------------------------------------------
 // ext_main - external setup
 
+static void pktpy_ext_assist(t_pktpy_ext* x, void* b, long m, long a, char* s)
+{
+    if (m == ASSIST_INLET) {
+        if (a == 0) {
+            snprintf(s, 256, "messages to the script; reload, load, read");
+        } else {
+            snprintf(s, 256, "messages to the script, with self.inlet == %ld", a);
+        }
+    } else {
+        snprintf(s, 256, "self._outlets[%ld]", a);
+    }
+}
+
 void ext_main(void* r)
 {
     t_class* c = class_new("pktpy_ext", (method)pktpy_ext_new, (method)pktpy_ext_free,
@@ -107,6 +121,7 @@ void ext_main(void* r)
     // Script management
     class_addmethod(c, (method)pktpy_ext_reload,   "reload",   0);
     class_addmethod(c, (method)pktpy_ext_load,     "load",     A_DEFSYM, 0);
+    class_addmethod(c, (method)pktpy_ext_assist,   "assist",   A_CANT,   0);
 
     class_register(CLASS_BOX, c);
     pktpy_ext_class = c;
@@ -163,6 +178,7 @@ void* pktpy_ext_new(t_symbol* s, long argc, t_atom* argv)
         x->num_inlets = 1;
         x->num_outlets = 1;
         x->inlet_num = 0;
+        x->inlet_current = 0;
 
         // Initialize text editor
         x->code = sysmem_newhandle(0);
@@ -343,6 +359,7 @@ t_max_err pktpy_ext_load_script(t_pktpy_ext* x, t_symbol* script_name)
     // Store instance in global namespace with unique name
     py_setglobal(py_name(x->py_instance_name), py_retval());
     x->py_class_type = py_typeof(py_retval());
+    pktpy_ext_set_inlet(x->py_instance_name, x->inlet_current);
 
     object_post((t_object*)x, "stored instance as '%s', type=%d",
                 x->py_instance_name, x->py_class_type);
@@ -532,176 +549,94 @@ t_max_err pktpy_ext_inject_outlets(t_pktpy_ext* x)
 }
 
 // ----------------------------------------------------------------------------
-// pktpy_ext_call_method_noargs - call Python method with no arguments
+// pktpy_ext_call_method - call a script method, with self.inlet set
+//
+// self.inlet is restored afterwards: a method's output can re-enter this
+// object through another inlet. A method the class lacks is ignored.
 
-t_max_err pktpy_ext_call_method_noargs(t_pktpy_ext* x, const char* method_name)
+t_max_err pktpy_ext_call_method(t_pktpy_ext* x, long inlet, const char* method_name,
+                                long argc, t_atom* argv)
 {
     if (x->py_instance_name[0] == '\0') {
         object_error((t_object*)x, "no Python instance");
         return MAX_ERR_GENERIC;
     }
-
-    // Get the instance from globals
-    py_GlobalRef instance = py_getglobal(py_name(x->py_instance_name));
-    if (instance == NULL) {
-        object_error((t_object*)x, "instance not found in globals");
+    if (argc > PKTPY_EXT_MAX_ARGS) {
+        object_error((t_object*)x, "too many arguments (max %d)", PKTPY_EXT_MAX_ARGS);
         return MAX_ERR_GENERIC;
     }
 
-    // Try to get the method attribute
-    if (!py_getattr(instance, py_name(method_name))) {
-        // Method doesn't exist - not an error, just silently return
-        return MAX_ERR_NONE;
-    }
+    long prev = x->inlet_current;
+    x->inlet_current = inlet;
+    t_pktpy_ext_call r = pktpy_ext_call(x->py_instance_name, method_name, inlet, prev, argc, argv);
+    x->inlet_current = prev;
 
-    // The method is now in py_retval()
-    // Use py_call which is safer for bound methods
-    bool ok = py_call(py_retval(), 0, NULL);
-
-    if (!ok) {
-        py_printexc();
+    if (r == PKTPY_EXT_FAILED) {
         object_error((t_object*)x, "error calling method: %s", method_name);
         return MAX_ERR_GENERIC;
     }
-
-    return MAX_ERR_NONE;
-}
-
-// ----------------------------------------------------------------------------
-// pktpy_ext_call_method - call Python method with arguments
-
-t_max_err pktpy_ext_call_method(t_pktpy_ext* x, const char* method_name,
-                           long argc, t_atom* argv)
-{
-    if (x->py_instance_name[0] == '\0') {
-        object_error((t_object*)x, "no Python instance");
-        return MAX_ERR_GENERIC;
-    }
-
-    // Get the instance from globals
-    py_GlobalRef instance = py_getglobal(py_name(x->py_instance_name));
-    if (instance == NULL) {
-        object_error((t_object*)x, "instance not found in globals");
-        return MAX_ERR_GENERIC;
-    }
-
-    // Try to get the method attribute
-    if (!py_getattr(instance, py_name(method_name))) {
-        // Method doesn't exist - not an error, just silently return
-        return MAX_ERR_NONE;
-    }
-
-    // Save the method immediately
-    py_Ref method_ref = py_getreg(10);
-    py_assign(method_ref, py_retval());
-
-    // Build argument array in consecutive registers
-    // Start at register 11 to avoid conflicts
-    if (argc > 16) {
-        object_error((t_object*)x, "too many arguments (max 16)");
-        return MAX_ERR_GENERIC;
-    }
-
-    for (long i = 0; i < argc; i++) {
-        py_Ref arg_reg = py_getreg(11 + i);
-        switch (atom_gettype(argv + i)) {
-            case A_LONG:
-                py_newint(arg_reg, atom_getlong(argv + i));
-                break;
-            case A_FLOAT:
-                py_newfloat(arg_reg, atom_getfloat(argv + i));
-                break;
-            case A_SYM:
-                py_newstr(arg_reg, atom_getsym(argv + i)->s_name);
-                break;
-            default:
-                object_warn((t_object*)x, "unsupported atom type");
-                py_newnone(arg_reg);
-                break;
-        }
-    }
-
-    // Call using py_call - pass pointer to first argument register
-    py_Ref first_arg = argc > 0 ? py_getreg(11) : NULL;
-    bool ok = py_call(method_ref, (int)argc, first_arg);
-
-    if (!ok) {
-        py_printexc();
-        object_error((t_object*)x, "error calling method: %s", method_name);
-        return MAX_ERR_GENERIC;
-    }
-
     return MAX_ERR_NONE;
 }
 
 // ----------------------------------------------------------------------------
 // Message handlers
 
-static void pktpy_ext_resend(t_pktpy_ext* x, t_symbol* s, short argc, t_atom* argv)
+// A deferred message carries its inlet as a leading int atom:
+// by the time it runs, proxy_getinlet reports the latest message's inlet.
+static void pktpy_ext_deferred(t_pktpy_ext* x, t_symbol* s, short argc, t_atom* argv)
 {
-    typedmess((t_object*)x, s, argc, argv);
+    pktpy_ext_call_method(x, atom_getlong(argv), s->s_name, argc - 1, argv + 1);
 }
 
 // pocketpy's VM pointer is thread-local and set only on the main thread:
 // a call from the scheduler thread (Overdrive) dereferences NULL.
-static bool pktpy_ext_defer_off_main(t_pktpy_ext* x, t_symbol* s, long argc, t_atom* argv)
+static void pktpy_ext_dispatch(t_pktpy_ext* x, t_symbol* s, long argc, t_atom* argv)
 {
+    long inlet = proxy_getinlet((t_object*)x);
     if (systhread_ismainthread()) {
-        return false;
+        pktpy_ext_call_method(x, inlet, s->s_name, argc, argv);
+        return;
     }
-    defer_low(x, (method)pktpy_ext_resend, s, (short)argc, argv);
-    return true;
+    if (argc > PKTPY_EXT_MAX_ARGS) {
+        object_error((t_object*)x, "too many arguments (max %d)", PKTPY_EXT_MAX_ARGS);
+        return;
+    }
+    t_atom av[PKTPY_EXT_MAX_ARGS + 1];
+    atom_setlong(av, inlet);
+    for (long i = 0; i < argc; i++) {
+        av[i + 1] = argv[i];
+    }
+    defer_low(x, (method)pktpy_ext_deferred, s, (short)(argc + 1), av);
 }
 
 void pktpy_ext_bang(t_pktpy_ext* x)
 {
-    if (pktpy_ext_defer_off_main(x, gensym("bang"), 0, NULL)) {
-        return;
-    }
-    long inlet = proxy_getinlet((t_object*)x);
-    pktpy_ext_call_method_noargs(x, "bang");
+    pktpy_ext_dispatch(x, gensym("bang"), 0, NULL);
 }
 
 void pktpy_ext_int(t_pktpy_ext* x, long n)
 {
-    long inlet = proxy_getinlet((t_object*)x);
     t_atom a;
     atom_setlong(&a, n);
-    if (pktpy_ext_defer_off_main(x, gensym("int"), 1, &a)) {
-        return;
-    }
-    pktpy_ext_call_method(x, "int", 1, &a);
+    pktpy_ext_dispatch(x, gensym("int"), 1, &a);
 }
 
 void pktpy_ext_float(t_pktpy_ext* x, double f)
 {
-    long inlet = proxy_getinlet((t_object*)x);
     t_atom a;
     atom_setfloat(&a, f);
-    if (pktpy_ext_defer_off_main(x, gensym("float"), 1, &a)) {
-        return;
-    }
-    pktpy_ext_call_method(x, "float", 1, &a);
+    pktpy_ext_dispatch(x, gensym("float"), 1, &a);
 }
 
 void pktpy_ext_list(t_pktpy_ext* x, t_symbol* s, long argc, t_atom* argv)
 {
-    long inlet = proxy_getinlet((t_object*)x);
-    if (pktpy_ext_defer_off_main(x, s, argc, argv)) {
-        return;
-    }
-    pktpy_ext_call_method(x, "list", argc, argv);
+    pktpy_ext_dispatch(x, gensym("list"), argc, argv);
 }
 
+// Any other message calls the script method it names.
 void pktpy_ext_anything(t_pktpy_ext* x, t_symbol* s, long argc, t_atom* argv)
 {
-    long inlet = proxy_getinlet((t_object*)x);
-    if (pktpy_ext_defer_off_main(x, s, argc, argv)) {
-        return;
-    }
-
-    // Try to call method with the message name
-    pktpy_ext_call_method(x, s->s_name, argc, argv);
+    pktpy_ext_dispatch(x, s, argc, argv);
 }
 
 // ----------------------------------------------------------------------------

@@ -44,7 +44,7 @@ jobs:
       - name: Build
         run: |
           cmake --build build --config Release --parallel
-          cmake --build build --config Release --parallel --target pktpy_code_tests pktpy_repl_test pktpy_convert_test
+          cmake --build build --config Release --parallel --target pktpy_code_tests pktpy_repl_test pktpy_convert_test pktpy_deferred_test pktpy_ext_call_test
 
       - name: Test
         working-directory: build
@@ -63,3 +63,66 @@ jobs:
         with:
           name: externals-${{ matrix.name }}
           path: externals.tar
+
+  # One Max package with the externals of both platforms.
+  package:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: externals-*
+          path: artifacts
+
+      # Tag builds use the tag; others the latest CHANGELOG release plus the commit.
+      - name: Version
+        id: version
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            v="${GITHUB_REF_NAME#v}"
+          else
+            base=$(grep -m1 -oE '^## \[[0-9][^]]*\]' CHANGELOG.md | tr -d '#[] ')
+            v="${base}+${GITHUB_SHA::7}"
+          fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+
+      # Same layout as the repo, which `make link` installs as a package.
+      - name: Assemble
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          pkg=dist/pktpy
+          mkdir -p "$pkg/examples" "$pkg/docs"
+          for t in artifacts/externals-*/externals.tar; do tar -xf "$t" -C "$pkg"; done
+          cp -R help "$pkg/"
+          cp -R examples/pktpy_ext "$pkg/examples/"
+          cp -R docs/refpages "$pkg/docs/"
+          cp README.md LICENSE CHANGELOG.md "$pkg/"
+          python3 - "$pkg/package-info.json" <<'PY'
+          import json, os, sys
+          info = {
+              "name": "pktpy",
+              "displayname": "pktpy",
+              "version": os.environ["VERSION"],
+              "author": "Shakeeb Alireza",
+              "description": "pocketpy, a small Python 3 interpreter, embedded in Max: "
+                             "run Python, write Max objects in Python, edit and evaluate code in a patch.",
+              "website": "https://github.com/shakfu/pktpy",
+              "license": "GPL-3.0",
+              "tags": ["python", "pocketpy", "scripting", "live-coding"],
+              "os": {"macintosh": {"platform": ["aarch64", "x64"]},
+                     "windows": {"platform": ["x64"]}},
+          }
+          with open(sys.argv[1], "w") as f:
+              json.dump(info, f, indent="\t")
+          PY
+          ls "$pkg/externals"
+          tar -czf "pktpy-$VERSION.tar.gz" -C dist pktpy
+
+      # A tar.gz keeps the file modes of the .mxo bundles.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pktpy-package
+          path: pktpy-*.tar.gz

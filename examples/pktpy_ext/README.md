@@ -91,6 +91,16 @@ After initialization, access outlets via `self._outlets` list:
 - `self._outlets[1]` - second outlet from left
 - etc.
 
+During a message handler, `self.inlet` is the inlet the message came in on (0 is the leftmost). It works like `inlet` in Max's `js` object:
+
+```python
+def float(self, f):
+    if self.inlet == 1:      # right inlet: store the factor
+        self.factor = f
+    else:                    # left inlet: scale and output
+        self._outlets[0].float(f * self.factor)
+```
+
 ### Message Handlers
 
 Define methods to handle Max messages. Method names map directly to Max messages:

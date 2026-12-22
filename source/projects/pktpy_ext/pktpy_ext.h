@@ -51,7 +51,8 @@ typedef struct t_pktpy_ext {
     long num_outlets;                         // Number of outlets
     void* inlets[PKTPY_EXT_MAX_INLETS];           // Inlet proxies
     void* outlets[PKTPY_EXT_MAX_OUTLETS];         // Outlet pointers
-    long inlet_num;                           // Current inlet number
+    long inlet_num;                           // Current inlet number (proxy stuffloc)
+    long inlet_current;                       // self.inlet during a script call
 
 } t_pktpy_ext;
 
@@ -86,8 +87,8 @@ t_max_err pktpy_ext_load(t_pktpy_ext* x, t_symbol* s);
 t_max_err pktpy_ext_inject_outlets(t_pktpy_ext* x);
 
 // Python method routing
-t_max_err pktpy_ext_call_method(t_pktpy_ext* x, const char* method_name, long argc, t_atom* argv);
-t_max_err pktpy_ext_call_method_noargs(t_pktpy_ext* x, const char* method_name);
+t_max_err pktpy_ext_call_method(t_pktpy_ext* x, long inlet, const char* method_name,
+                                long argc, t_atom* argv);
 
 // utility
 t_max_err pktpy_ext_setup_inlets_outlets(t_pktpy_ext* x);

@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes"?>
+<?xml-stylesheet href="./_c74_ref.xsl" type="text/xsl"?>
+<c74object name="pktpy" module="max" category="pktpy">
+	<digest>Run Python code with pocketpy</digest>
+	<description>Runs Python code in pocketpy, a small Python 3 interpreter. All pktpy, pktpy_ext and pktpy_repl objects share one interpreter and one __main__ namespace. The api module exposes the Max API to Python. Double-click to open a text editor; closing it runs the code.</description>
+	<metadatalist>
+		<metadata name="author">Shakeeb Alireza</metadata>
+		<metadata name="tag">pktpy</metadata>
+	</metadatalist>
+	<inletlist>
+		<inlet id="0" type="INLET_TYPE">
+			<digest>Messages</digest>
+			<description>exec, eval, import, execfile, load, read, run.</description>
+		</inlet>
+	</inletlist>
+	<outletlist>
+		<outlet id="0" type="OUTLET_TYPE">
+			<digest>eval result</digest>
+			<description>The value of an eval expression: int, float, symbol, or a list for a Python list or tuple.</description>
+		</outlet>
+		<outlet id="1" type="OUTLET_TYPE">
+			<digest>bang on error</digest>
+			<description>Bangs when code fails. The traceback goes to the Max console.</description>
+		</outlet>
+		<outlet id="2" type="OUTLET_TYPE">
+			<digest>bang on success</digest>
+			<description>Bangs when code runs without error.</description>
+		</outlet>
+	</outletlist>
+	<objarglist>
+	</objarglist>
+	<methodlist>
+		<method name="eval">
+			<arglist>
+				<arg name="expression" optional="0" type="symbol" />
+			</arglist>
+			<digest>Evaluate an expression</digest>
+			<description>Evaluates one Python expression and sends its value out the left outlet. Quote code that contains spaces or commas.</description>
+		</method>
+		<method name="exec">
+			<arglist>
+				<arg name="code" optional="0" type="symbol" />
+			</arglist>
+			<digest>Execute statements</digest>
+			<description>Executes Python statements in __main__. Nothing is output except the success or error bang.</description>
+		</method>
+		<method name="import">
+			<arglist>
+				<arg name="module" optional="0" type="symbol" />
+			</arglist>
+			<digest>Import a module</digest>
+			<description>Imports a module and binds it in __main__ under its name, as import module does.</description>
+		</method>
+		<method name="execfile">
+			<arglist>
+				<arg name="file" optional="0" type="symbol" />
+			</arglist>
+			<digest>Execute a file</digest>
+			<description>Executes a .py file found in the Max search path.</description>
+		</method>
+		<method name="read">
+			<arglist>
+				<arg name="file" optional="0" type="symbol" />
+			</arglist>
+			<digest>Read a file into the editor</digest>
+			<description>Reads a .py file into the editor buffer without running it.</description>
+		</method>
+		<method name="run">
+			<arglist>
+			</arglist>
+			<digest>Run the editor buffer</digest>
+			<description>Executes the code in the editor buffer.</description>
+		</method>
+		<method name="load">
+			<arglist>
+				<arg name="file" optional="0" type="symbol" />
+			</arglist>
+			<digest>Read and execute a file</digest>
+			<description>read, then execfile.</description>
+		</method>
+		<method name="bang">
+			<arglist>
+			</arglist>
+			<digest>Demo</digest>
+			<description>Runs a short demo that prints to the Max console, then bangs the left outlet.</description>
+		</method>
+	</methodlist>
+	<attributelist>
+		<attribute name="name" get="1" set="1" type="symbol" size="1">
+			<digest>Patch-wide name</digest>
+			<description>Registers the object under this name. pktpy_repl links to a pktpy object by this name.</description>
+		</attribute>
+		<attribute name="debug" get="1" set="1" type="int" size="1">
+			<digest>Post trace messages</digest>
+			<description>When on, posts a trace of each message to the Max console.</description>
+		</attribute>
+	</attributelist>
+	<seealsolist>
+		<seealso name="pktpy_ext" />
+		<seealso name="pktpy_code" />
+		<seealso name="pktpy_repl" />
+	</seealsolist>
+</c74object>

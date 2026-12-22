@@ -26,7 +26,10 @@ class ScaleValue:
         api.post("ScaleValue: initialized with @external decorator")
 
     def float(self, f):
-        """Scale the incoming float value"""
+        """Left inlet: scale f and output. Right inlet: set the scale factor."""
+        if self.inlet == 1:
+            self.set_scale(f)
+            return
         self.value = f
         scaled = self.value * self.scale_factor
         api.post(f"Scaled {self.value} by {self.scale_factor} = {scaled}")

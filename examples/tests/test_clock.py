@@ -72,7 +72,7 @@ def test_defer_functions():
     api.post("Defer functions schedule operations to run safely.\n")
     api.post("\n")
 
-    api.post("1. api.defer(owner_ptr, callback, data_ptr=0)\n")
+    api.post("1. api.defer(owner_ptr, callback, *args): callback(*args)\n")
     api.post("   - Schedule callback for normal priority\n")
     api.post("   - Runs at next safe time in main thread\n")
     api.post("   - Example:\n")
@@ -81,7 +81,7 @@ def test_defer_functions():
     api.post("     api.defer(owner_ptr, safe_operation)\n")
     api.post("\n")
 
-    api.post("2. api.defer_low(owner_ptr, callback, data_ptr=0)\n")
+    api.post("2. api.defer_low(owner_ptr, callback, *args)\n")
     api.post("   - Schedule callback for low priority\n")
     api.post("   - Runs when system is idle\n")
     api.post("   - Use for non-urgent background tasks\n")

@@ -12,6 +12,7 @@
 
 // pocketpy
 #include "pocketpy.h"
+#include "deferred.h"
 
 // Max atomarray
 #include "ext_atomarray.h"
@@ -76,6 +77,8 @@ void print_to_console(const char * content)
 }
 
 t_max_err demo(void) {
+    py_StackRef p0 = py_peek(0);
+
     // Hello world!
     bool ok = py_exec("print('Hello world!')", "<string>", EXEC_MODE, NULL);
     if(!ok) goto __ERROR;
@@ -112,6 +115,7 @@ t_max_err demo(void) {
 
 __ERROR:
     py_printexc();
+    py_clearexc(p0);
     return MAX_ERR_GENERIC;
 }
 
@@ -663,102 +667,51 @@ static bool api_object_notify(int argc, py_Ref argv) {
 // ----------------------------------------------------------------------------
 // Defer functions (module-level)
 
-// Defer callback storage
-typedef struct {
-    py_Ref callback;
-    py_Ref symbol;
-    py_Ref atomarray;
-} DeferData;
-
-// Bridge function for defer
-static void defer_callback_bridge(DeferData* data, t_symbol* s, short argc, t_atom* argv) {
-    if (data == NULL || data->callback == NULL) return;
-
-    // Call Python callback with symbol and atomarray
-    py_push(data->callback);
-    py_pushnil();
-    py_push(data->symbol);
-    py_push(data->atomarray);
-    bool ok = py_vectorcall(2, 0);
-
-    if (!ok) {
-        py_printexc();
+// The call is kept in api._deferred until it runs (deferred.c): the GC sees
+// it there, and Max's defer carries only its id. defer passes the owner as the
+// method's first argument; the bridge does not use it.
+static void defer_callback_bridge(t_object* owner, t_symbol* s, short argc, t_atom* argv) {
+    py_GlobalRef mod = py_getmodule("api");
+    if (mod != NULL && argc == 1) {
+        pktpy_deferred_run(mod, atom_getlong(argv));
     }
-
-    // Free defer data
-    sysmem_freeptr(data);
 }
 
-// api.defer(owner_ptr, callback, symbol, atomarray)
+// api.defer(owner_ptr, callback, *args) and api.defer_low(...): callback(*args)
+// later, on the main thread.
+static bool api_defer_impl(int argc, py_Ref argv, bool low) {
+    if (argc < 2) {
+        return TypeError("defer: expected owner_ptr, callback, *args");
+    }
+    PY_CHECK_ARG_TYPE(0, tp_int);
+    py_i64 owner_ptr = py_toint(py_arg(0));
+    if (owner_ptr == 0) {
+        return ValueError("defer: owner_ptr is 0");
+    }
+    if (!py_callable(py_arg(1))) {
+        return TypeError("defer: callback must be callable");
+    }
+    py_i64 id = pktpy_deferred_store(py_getmodule("api"), py_arg(1), argc - 2, py_arg(2));
+    if (id < 0) {
+        return RuntimeError("defer: could not store the callback");
+    }
+    t_atom a;
+    atom_setlong(&a, (t_atom_long)id);
+    if (low) {
+        defer_low((void*)owner_ptr, (method)defer_callback_bridge, NULL, 1, &a);
+    } else {
+        defer((void*)owner_ptr, (method)defer_callback_bridge, NULL, 1, &a);
+    }
+    py_newnone(py_retval());
+    return true;
+}
+
 static bool api_defer(int argc, py_Ref argv) {
-    PY_CHECK_ARGC(4);
-    PY_CHECK_ARG_TYPE(0, tp_int);   // owner pointer
-    // argv[1] is callback
-    PY_CHECK_ARG_TYPE(2, tp_str);   // symbol
-    // argv[3] is atomarray
-
-    py_i64 owner_ptr = py_toint(py_arg(0));
-    const char* sym_str = py_tostr(py_arg(2));
-    t_symbol* sym = gensym(sym_str);
-
-    // Get atomarray
-    py_Ref arr_ref = py_arg(3);
-    AtomArrayObject* arr_obj = (AtomArrayObject*)py_touserdata(arr_ref);
-    long ac;
-    t_atom* av;
-    atomarray_getatoms(arr_obj->atomarray, &ac, &av);
-
-    // Create defer data (will be freed in bridge)
-    DeferData* data = (DeferData*)sysmem_newptr(sizeof(DeferData));
-    data->callback = py_arg(1);
-    data->symbol = py_arg(2);
-    data->atomarray = py_arg(3);
-
-    // Keep references
-    py_setslot(py_arg(0), 0, data->callback);
-    py_setslot(py_arg(0), 1, data->symbol);
-    py_setslot(py_arg(0), 2, data->atomarray);
-
-    defer((void*)owner_ptr, (method)defer_callback_bridge, sym, (short)ac, av);
-
-    py_newnone(py_retval());
-    return true;
+    return api_defer_impl(argc, argv, false);
 }
 
-// api.defer_low(owner_ptr, callback, symbol, atomarray)
 static bool api_defer_low(int argc, py_Ref argv) {
-    PY_CHECK_ARGC(4);
-    PY_CHECK_ARG_TYPE(0, tp_int);   // owner pointer
-    // argv[1] is callback
-    PY_CHECK_ARG_TYPE(2, tp_str);   // symbol
-    // argv[3] is atomarray
-
-    py_i64 owner_ptr = py_toint(py_arg(0));
-    const char* sym_str = py_tostr(py_arg(2));
-    t_symbol* sym = gensym(sym_str);
-
-    // Get atomarray
-    py_Ref arr_ref = py_arg(3);
-    AtomArrayObject* arr_obj = (AtomArrayObject*)py_touserdata(arr_ref);
-    long ac;
-    t_atom* av;
-    atomarray_getatoms(arr_obj->atomarray, &ac, &av);
-
-    // Create defer data (will be freed in bridge)
-    DeferData* data = (DeferData*)sysmem_newptr(sizeof(DeferData));
-    data->callback = py_arg(1);
-    data->symbol = py_arg(2);
-    data->atomarray = py_arg(3);
-
-    // Keep references
-    py_setslot(py_arg(0), 0, data->callback);
-    py_setslot(py_arg(0), 1, data->symbol);
-    py_setslot(py_arg(0), 2, data->atomarray);
-
-    defer_low((void*)owner_ptr, (method)defer_callback_bridge, sym, (short)ac, av);
-
-    py_newnone(py_retval());
-    return true;
+    return api_defer_impl(argc, argv, true);
 }
 
 

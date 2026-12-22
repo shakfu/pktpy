@@ -136,6 +136,16 @@ void pktpy_init(t_pktpy* x)
     py_bindfunc(py_getmodule("builtins"), "exit", pktpy_exit);
 }
 
+static void pktpy_assist(t_pktpy* x, void* b, long m, long a, char* s)
+{
+    static const char* outlets[] = {"eval result", "bang on error", "bang on success"};
+    if (m == ASSIST_INLET) {
+        snprintf(s, 256, "exec, eval, import, execfile, load, read, run");
+    } else if (a >= 0 && a < 3) {
+        snprintf(s, 256, "%s", outlets[a]);
+    }
+}
+
 void ext_main(void* r)
 {
     t_class* c = class_new("pktpy", (method)pktpy_new,
@@ -158,6 +168,7 @@ void ext_main(void* r)
     class_addmethod(c, (method)pktpy_load,       "load",       A_DEFSYM,  0);
     class_addmethod(c, (method)pktpy_run,        "run",        A_NOTHING, 0);
     class_addmethod(c, (method)pktpy_okclose,    "okclose",    A_CANT,    0);
+    class_addmethod(c, (method)pktpy_assist,     "assist",     A_CANT,    0);
 
     // pktpy_repl interface: py_repl_abi.h
     class_addmethod(c, (method)pktpy_repl_abi,       "repl_abi",       A_CANT, 0);
@@ -496,6 +507,30 @@ t_max_err pktpy_handle_tuple_output(t_pktpy* x, py_GlobalRef ptuple)
 // }
 
 
+// Print and clear a pending exception, and drop what the failed call left on
+// the stack: py_raise asserts that no exception is pending.
+static void pktpy_report_exc(py_StackRef p0)
+{
+    py_printexc();
+    py_clearexc(p0);
+}
+
+// The code argument of exec and eval: one symbol. NULL, after posting why, if
+// there is none; quote code that has spaces, so Max keeps it one symbol.
+static const char* pktpy_code_arg(t_pktpy* x, t_symbol* s, long argc, t_atom* argv)
+{
+    if (argc < 1 || atom_gettype(argv) != A_SYM) {
+        object_error((t_object*)x, "%s needs code as one symbol, e.g. %s \"x = 1\"",
+                     s->s_name, s->s_name);
+        return NULL;
+    }
+    if (argc > 1) {
+        object_warn((t_object*)x, "%s: only the first atom is run; quote the code", s->s_name);
+    }
+    return atom_getsym(argv)->s_name;
+}
+
+
 /**
  * @brief Import a python module
  *
@@ -511,6 +546,7 @@ t_max_err pktpy_import(t_pktpy* x, t_symbol* s)
         return MAX_ERR_NONE;
     }
 
+    py_StackRef p0 = py_peek(0);
     if (s != gensym("")) {
         int result = py_import(s->s_name);
         if (result == -1) {
@@ -532,6 +568,7 @@ t_max_err pktpy_import(t_pktpy* x, t_symbol* s)
     return MAX_ERR_NONE;
 
 error:
+    pktpy_report_exc(p0);
     pktpy_bang_failure(x);
     return MAX_ERR_GENERIC;
 }
@@ -551,9 +588,8 @@ t_max_err pktpy_exec(t_pktpy* x, t_symbol* s, long argc, t_atom* argv)
     if (pktpy_defer_off_main(x, s, argc, argv)) {
         return MAX_ERR_NONE;
     }
-    const char* py_argv = NULL;
-
-    py_argv = atom_getsym(argv)->s_name;
+    py_StackRef p0 = py_peek(0);
+    const char* py_argv = pktpy_code_arg(x, s, argc, argv);
     if (py_argv == NULL) {
         goto error;
     }
@@ -566,7 +602,7 @@ t_max_err pktpy_exec(t_pktpy* x, t_symbol* s, long argc, t_atom* argv)
     return MAX_ERR_NONE;
 
 error:
-    py_printexc();
+    pktpy_report_exc(p0);
     pktpy_bang_failure(x);
     return MAX_ERR_GENERIC;
 }
@@ -586,7 +622,12 @@ t_max_err pktpy_eval(t_pktpy* x, t_symbol* s, long argc, t_atom* argv)
     if (pktpy_defer_off_main(x, s, argc, argv)) {
         return MAX_ERR_NONE;
     }
-    char* py_argv = atom_getsym(argv)->s_name;
+    py_StackRef p0 = py_peek(0);
+    const char* py_argv = pktpy_code_arg(x, s, argc, argv);
+    if (py_argv == NULL) {
+        pktpy_bang_failure(x);
+        return MAX_ERR_GENERIC;
+    }
     PKTPY_DEBUG(x, "%s %s", s->s_name, py_argv);
 
     bool ok = py_eval(py_argv, NULL);
@@ -597,7 +638,7 @@ t_max_err pktpy_eval(t_pktpy* x, t_symbol* s, long argc, t_atom* argv)
         pktpy_bang_success(x);
         return MAX_ERR_NONE;
     } else {
-        py_printexc();
+        pktpy_report_exc(p0);
         pktpy_bang_failure(x);
         return MAX_ERR_GENERIC;
     }
@@ -649,6 +690,7 @@ void pktpy_run(t_pktpy* x)
     if (pktpy_defer_off_main(x, gensym("run"), 0, NULL)) {
         return;
     }
+    py_StackRef p0 = py_peek(0);
     if ((*(x->p_code) != NULL) && (*(x->p_code)[0] == '\0'))
         // is empty string
         goto error;
@@ -663,6 +705,7 @@ void pktpy_run(t_pktpy* x)
     return;
 
 error:
+    pktpy_report_exc(p0);
     object_error((t_object*)x, "run x->p_code failed");
     pktpy_bang_failure(x);
 }
@@ -696,6 +739,7 @@ t_max_err pktpy_execfile(t_pktpy* x, t_symbol* s)
     if (pktpy_defer_off_main(x, gensym("execfile"), 1, &arg)) {
         return MAX_ERR_NONE;
     }
+    py_StackRef p0 = py_peek(0);
     t_max_err err;
     t_filehandle fh = NULL;
     t_handle p_code = sysmem_newhandle(0);
@@ -718,21 +762,28 @@ t_max_err pktpy_execfile(t_pktpy* x, t_symbol* s)
     // assume x->p_code_filepath has be been set without errors
 
     err = path_opensysfile(x->p_code_filename, x->p_code_path, &fh, READ_PERM);
-    if (err == MAX_ERR_NONE) {
-        sysfile_readtextfile(fh, p_code, 0, TEXT_LB_UNIX | TEXT_NULL_TERMINATE);
-        sysfile_close(fh);
-        code_size = sysmem_handlesize(p_code);
+    if (err != MAX_ERR_NONE) {
+        object_error((t_object*)x, "can't open %s", s->s_name);
+        goto error;
+    }
+    sysfile_readtextfile(fh, p_code, 0, TEXT_LB_UNIX | TEXT_NULL_TERMINATE);
+    sysfile_close(fh);
+    code_size = sysmem_handlesize(p_code);
+    if (code_size == 0 || *p_code == NULL) {
+        object_error((t_object*)x, "empty file: %s", s->s_name);
+        goto error;
     }
 
     bool ok = py_exec(*p_code, "<string>", EXEC_MODE, NULL);
     if(!ok) goto error;
 
-    // success cleanup
+    sysmem_freehandle(p_code);
     pktpy_bang_success(x);
     return MAX_ERR_NONE;
 
 error:
-    py_printexc();
+    sysmem_freehandle(p_code);
+    pktpy_report_exc(p0);
     pktpy_bang_failure(x);
     return MAX_ERR_GENERIC;
 }
@@ -811,9 +862,11 @@ t_max_err pktpy_edsave(t_pktpy* x, char** text, long size)
     if (x->p_run_on_save) {
 
         PKTPY_DEBUG(x, "run-on-save activated");
+        py_StackRef p0 = py_peek(0);
 
         bool ok = py_exec(*text, "<string>", EXEC_MODE, NULL);
         if(!ok) {
+            pktpy_report_exc(p0);
             goto error;
         }
     }

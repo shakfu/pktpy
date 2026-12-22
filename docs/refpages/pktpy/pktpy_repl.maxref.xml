@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes"?>
+<?xml-stylesheet href="./_c74_ref.xsl" type="text/xsl"?>
+<c74object name="pktpy_repl" module="max" category="pktpy">
+	<digest>Python console for pktpy</digest>
+	<description>An interactive Python console in the patch. Code runs in pocketpy's shared __main__ through the pktpy object named by @pktpy, and the value of each top-level expression is shown. Return submits complete code; Tab completes names from __main__. History and unsent input are saved with the patch.</description>
+	<metadatalist>
+		<metadata name="author">Shakeeb Alireza</metadata>
+		<metadata name="tag">pktpy</metadata>
+	</metadatalist>
+	<inletlist>
+		<inlet id="0" type="INLET_TYPE">
+			<digest>Messages</digest>
+			<description>run, clear, history clear, themes.</description>
+		</inlet>
+	</inletlist>
+	<outletlist>
+	</outletlist>
+	<objarglist>
+	</objarglist>
+	<methodlist>
+		<method name="run">
+			<arglist>
+				<arg name="code" optional="0" type="list" />
+			</arglist>
+			<digest>Run code</digest>
+			<description>Runs code as if typed and submitted. Quote code that contains commas.</description>
+		</method>
+		<method name="clear">
+			<arglist>
+			</arglist>
+			<digest>Clear the transcript</digest>
+			<description>Clears the transcript.</description>
+		</method>
+		<method name="history">
+			<arglist>
+				<arg name="clear" optional="0" type="symbol" />
+			</arglist>
+			<digest>Clear history</digest>
+			<description>history clear forgets the saved input history.</description>
+		</method>
+		<method name="themes">
+			<arglist>
+			</arglist>
+			<digest>List themes</digest>
+			<description>Posts the theme names to the Max console.</description>
+		</method>
+	</methodlist>
+	<attributelist>
+		<attribute name="pktpy" get="1" set="1" type="symbol" size="1">
+			<digest>pktpy object</digest>
+			<description>The @name of the pktpy object to run code through.</description>
+		</attribute>
+		<attribute name="theme" get="1" set="1" type="symbol" size="1">
+			<digest>Colour theme</digest>
+			<description>Colour theme. Send themes to list the names in the Max console.</description>
+		</attribute>
+		<attribute name="fontsize" get="1" set="1" type="float" size="1">
+			<digest>Font size</digest>
+			<description>Font size in points, 6 to 48. Default 12.</description>
+		</attribute>
+		<attribute name="tabwidth" get="1" set="1" type="int" size="1">
+			<digest>Tab width</digest>
+			<description>Tab width in spaces, 1 to 16. Default 4.</description>
+		</attribute>
+		<attribute name="scrollspeed" get="1" set="1" type="float" size="1">
+			<digest>Scroll speed</digest>
+			<description>Mouse-wheel scroll speed, 0.05 to 50. Default 3.</description>
+		</attribute>
+		<attribute name="maxlines" get="1" set="1" type="int" size="1">
+			<digest>Maximum lines</digest>
+			<description>Transcript lines kept. Default 10000.</description>
+		</attribute>
+		<attribute name="promptcolor" get="1" set="1" type="rgba" size="1">
+			<digest>Prompt colour</digest>
+			<description>Colour of the prompt.</description>
+		</attribute>
+	</attributelist>
+	<seealsolist>
+		<seealso name="pktpy" />
+		<seealso name="pktpy_code" />
+	</seealsolist>
+</c74object>
