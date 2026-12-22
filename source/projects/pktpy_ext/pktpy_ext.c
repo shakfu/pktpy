@@ -637,8 +637,27 @@ t_max_err pktpy_ext_call_method(t_pktpy_ext* x, const char* method_name,
 // ----------------------------------------------------------------------------
 // Message handlers
 
+static void pktpy_ext_resend(t_pktpy_ext* x, t_symbol* s, short argc, t_atom* argv)
+{
+    typedmess((t_object*)x, s, argc, argv);
+}
+
+// pocketpy's VM pointer is thread-local and set only on the main thread:
+// a call from the scheduler thread (Overdrive) dereferences NULL.
+static bool pktpy_ext_defer_off_main(t_pktpy_ext* x, t_symbol* s, long argc, t_atom* argv)
+{
+    if (systhread_ismainthread()) {
+        return false;
+    }
+    defer_low(x, (method)pktpy_ext_resend, s, (short)argc, argv);
+    return true;
+}
+
 void pktpy_ext_bang(t_pktpy_ext* x)
 {
+    if (pktpy_ext_defer_off_main(x, gensym("bang"), 0, NULL)) {
+        return;
+    }
     long inlet = proxy_getinlet((t_object*)x);
     pktpy_ext_call_method_noargs(x, "bang");
 }
@@ -648,6 +667,9 @@ void pktpy_ext_int(t_pktpy_ext* x, long n)
     long inlet = proxy_getinlet((t_object*)x);
     t_atom a;
     atom_setlong(&a, n);
+    if (pktpy_ext_defer_off_main(x, gensym("int"), 1, &a)) {
+        return;
+    }
     pktpy_ext_call_method(x, "int", 1, &a);
 }
 
@@ -656,18 +678,27 @@ void pktpy_ext_float(t_pktpy_ext* x, double f)
     long inlet = proxy_getinlet((t_object*)x);
     t_atom a;
     atom_setfloat(&a, f);
+    if (pktpy_ext_defer_off_main(x, gensym("float"), 1, &a)) {
+        return;
+    }
     pktpy_ext_call_method(x, "float", 1, &a);
 }
 
 void pktpy_ext_list(t_pktpy_ext* x, t_symbol* s, long argc, t_atom* argv)
 {
     long inlet = proxy_getinlet((t_object*)x);
+    if (pktpy_ext_defer_off_main(x, s, argc, argv)) {
+        return;
+    }
     pktpy_ext_call_method(x, "list", argc, argv);
 }
 
 void pktpy_ext_anything(t_pktpy_ext* x, t_symbol* s, long argc, t_atom* argv)
 {
     long inlet = proxy_getinlet((t_object*)x);
+    if (pktpy_ext_defer_off_main(x, s, argc, argv)) {
+        return;
+    }
 
     // Try to call method with the message name
     pktpy_ext_call_method(x, s->s_name, argc, argv);

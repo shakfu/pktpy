@@ -7,11 +7,15 @@
 
 #include "pktpy_api.h"
 #include "repl.h"
+#include "convert.h"
 
 // ----------------------------------------------------------------------------
 // globals
 
 t_class* pktpy_class = NULL; // global pointer to object class
+
+#define PKTPY_DEBUG(x, ...) \
+    do { if ((x)->debug) object_post((t_object*)(x), __VA_ARGS__); } while (0)
 
 // ----------------------------------------------------------------------------
 // datastructure
@@ -20,6 +24,7 @@ struct t_pktpy {
     t_object ob;
     t_symbol* name;             /// name of external instance
     t_bool registered;          /// registered under name, for pktpy_repl
+    char debug;                 /// post trace messages (@debug)
 
     // params
     float param0;               /// param-0
@@ -162,11 +167,14 @@ void ext_main(void* r)
     class_addmethod(c, (method)pktpy_repl_interrupt, "repl_interrupt", A_CANT, 0);
 
     // attrs
-    CLASS_ATTR_LABEL(c,     "name", 0,  "patch-wide name");
     CLASS_ATTR_SYM(c,       "name", 0,  t_pktpy, name);
+    CLASS_ATTR_LABEL(c,     "name", 0,  "patch-wide name");
     CLASS_ATTR_BASIC(c,     "name", 0);
     CLASS_ATTR_SAVE(c,      "name", 0);
     CLASS_ATTR_ACCESSORS(c, "name", pktpy_name_get, pktpy_name_set);
+
+    CLASS_ATTR_CHAR(c,      "debug", 0, t_pktpy, debug);
+    CLASS_ATTR_STYLE_LABEL(c, "debug", 0, "onoff", "post trace messages");
 
     class_register(CLASS_BOX, c);
     pktpy_class = c;
@@ -209,12 +217,6 @@ void* pktpy_new(t_symbol* s, long argc, t_atom* argv)
             x->name = gensym("__main__");
         }
         pktpy_register(x);
-
-        post("x->param0: %f", x->param0);
-        post("x->param1: %f", x->param1);
-        post("x->param2: %f", x->param2);
-
-        post("x->name: %s", x->name->s_name);
 
         pktpy_init(x);
 
@@ -325,7 +327,7 @@ t_max_err pktpy_handle_long_output(t_pktpy* x, py_GlobalRef plong)
     }
 
     if (py_checkint(plong)) {
-        long long_result = py_toint(plong);
+        t_atom_long long_result = py_toint(plong);
         outlet_int(x->p_outlet_left, long_result);
         pktpy_bang_success(x);
     }
@@ -403,206 +405,47 @@ error:
 
 
 /**
- * @brief Handler to output python list as max list
+ * @brief Output a python list or tuple as a max list
  *
  * @param x pointer to object struct
- * @param plist python list
+ * @param seq python list or tuple
  * @return t_max_err error code
  */
-t_max_err pktpy_handle_list_output(t_pktpy* x, py_GlobalRef plist)
+static t_max_err pktpy_handle_seq_output(t_pktpy* x, py_GlobalRef seq)
 {
-    if (plist == NULL) {
-        goto error;
+    int n = pktpy_seq_len(seq);
+    if (n <= 0) {
+        object_error((t_object*)x, "cannot convert an empty list or tuple to atoms");
+        pktpy_bang_failure(x);
+        return MAX_ERR_GENERIC;
     }
 
-    if (py_checklist(plist)) {
-        int i = 0;
-
-        t_atom atoms_static[PY_MAX_ELEMS];
-        t_atom* atoms = NULL;
-        int is_dynamic = 0;
-
-        int seq_size = py_list_len(plist);
-        object_post((t_object*)x, "seq_size: %d", seq_size);
-
-        if (seq_size == 0) {
-            object_error((t_object*)x, "cannot convert py list of length 0 to atoms");
-            goto error;
-        }
-
-        if (seq_size > PY_MAX_ELEMS) {
-            object_post((t_object*)x, "dynamically increasing size of atom array");
-            atoms = atom_dynamic_start(atoms_static, PY_MAX_ELEMS, seq_size + 1);
-            is_dynamic = 1;
-
-        } else {
-            atoms = atoms_static;
-        }
-
-        bool ok = py_iter(plist);
-        if (!ok) {
-            goto error;
-        }
-
-        // use register here
-        py_GlobalRef iter = py_retval();
-        py_setreg(0, iter);
-
-        while (true) {
-            int res = py_next(py_getreg(0));
-            if (res == ITER_FAILURE) {
-                object_error((t_object*)x, "pktpy_handle_list_output iter failed");
-                goto error;
-            }
-
-            if (res == ITER_STOP)
-                break;
-
-            py_GlobalRef item = py_retval();
-
-            if (py_isint(item)) {
-                long long_item = py_toint(item);
-                atom_setlong(atoms + i, long_item);
-                object_post((t_object*)x, "%d long: %ld\n", i, long_item);
-                i++;
-            }
-
-            if (py_isfloat(item)) {
-                double float_item = py_isfloat(item);
-                atom_setfloat(atoms + i, float_item);
-                object_post((t_object*)x, "%d float: %f\n", i, float_item);
-                i++;
-            }
-
-            if (py_isstr(item)) {
-                const char* unicode_item = py_tostr(item);
-                if (unicode_item == NULL) {
-                    goto error;
-                }
-                atom_setsym(atoms + i, gensym(unicode_item));
-                object_post((t_object*)x, "%d unicode: %s\n", i, unicode_item);
-                i++;
-            }
-        }
-
-        outlet_list(x->p_outlet_left, NULL, i, atoms);
-        pktpy_bang_success(x);
-        object_post((t_object*)x, "end iter op: %d", i);
-
-        if (is_dynamic) {
-            object_post((t_object*)x, "restoring to static atom array");
-            atom_dynamic_end(atoms_static, atoms);
-        }
+    t_atom atoms_static[PY_MAX_ELEMS];
+    t_atom* atoms = atoms_static;
+    if (n > PY_MAX_ELEMS) {
+        PKTPY_DEBUG(x, "dynamically increasing size of atom array to %d", n);
+        atoms = atom_dynamic_start(atoms_static, PY_MAX_ELEMS, n);
     }
 
+    int count = pktpy_seq_to_atoms(seq, atoms, n, gensym);
+    PKTPY_DEBUG(x, "%d of %d items converted", count, n);
+    outlet_list(x->p_outlet_left, NULL, count, atoms);
+
+    if (atoms != atoms_static) {
+        atom_dynamic_end(atoms_static, atoms);
+    }
+    pktpy_bang_success(x);
     return MAX_ERR_NONE;
-
-error:
-    object_error((t_object*)x, "pktpy_handle_list_output failed");
-    pktpy_bang_failure(x);
-    return MAX_ERR_GENERIC;
 }
 
+t_max_err pktpy_handle_list_output(t_pktpy* x, py_GlobalRef plist)
+{
+    return pktpy_handle_seq_output(x, plist);
+}
 
-/**
- * @brief Handler to output python tuple as max list
- *
- * @param x pointer to object struct
- * @param ptuple python tuple
- * @return t_max_err error code
- */
 t_max_err pktpy_handle_tuple_output(t_pktpy* x, py_GlobalRef ptuple)
 {
-    if (ptuple == NULL) {
-        goto error;
-    }
-
-    if (py_checktuple(ptuple)) {
-        int i = 0;
-
-        t_atom atoms_static[PY_MAX_ELEMS];
-        t_atom* atoms = NULL;
-        int is_dynamic = 0;
-
-        int seq_size = py_tuple_len(ptuple);
-        object_post((t_object*)x, "seq_size: %d", seq_size);
-
-        if (seq_size == 0) {
-            object_error((t_object*)x, "cannot convert py tuple of length 0 to atoms");
-            goto error;
-        }
-
-        if (seq_size > PY_MAX_ELEMS) {
-            object_post((t_object*)x, "dynamically increasing size of atom array");
-            atoms = atom_dynamic_start(atoms_static, PY_MAX_ELEMS, seq_size + 1);
-            is_dynamic = 1;
-
-        } else {
-            atoms = atoms_static;
-        }
-
-        bool ok = py_iter(ptuple);
-        if (!ok) {
-            goto error;
-        }
-
-        // use register here
-        py_GlobalRef iter = py_retval();
-        py_setreg(0, iter);
-
-        while (true) {
-            int res = py_next(py_getreg(0));
-            if (res == ITER_FAILURE) {
-                object_error((t_object*)x, "pktpy_handle_tuple_output iter failed");
-                goto error;
-            }
-
-            if (res == ITER_STOP)
-                break;
-
-            py_GlobalRef item = py_retval();
-
-            if (py_isint(item)) {
-                long long_item = py_toint(item);
-                atom_setlong(atoms + i, long_item);
-                object_post((t_object*)x, "%d long: %ld\n", i, long_item);
-                i++;
-            }
-
-            if (py_isfloat(item)) {
-                double float_item = py_isfloat(item);
-                atom_setfloat(atoms + i, float_item);
-                object_post((t_object*)x, "%d float: %f\n", i, float_item);
-                i++;
-            }
-
-            if (py_isstr(item)) {
-                const char* unicode_item = py_tostr(item);
-                if (unicode_item == NULL) {
-                    goto error;
-                }
-                atom_setsym(atoms + i, gensym(unicode_item));
-                object_post((t_object*)x, "%d unicode: %s\n", i, unicode_item);
-                i++;
-            }
-        }
-
-        outlet_list(x->p_outlet_left, NULL, i, atoms);
-        pktpy_bang_success(x);
-        object_post((t_object*)x, "end iter op: %d", i);
-
-        if (is_dynamic) {
-            object_post((t_object*)x, "restoring to static atom array");
-            atom_dynamic_end(atoms_static, atoms);
-        }
-    }
-
-    return MAX_ERR_NONE;
-
-error:
-    object_error((t_object*)x, "pktpy_handle_tuple_output failed");
-    pktpy_bang_failure(x);
-    return MAX_ERR_GENERIC;
+    return pktpy_handle_seq_output(x, ptuple);
 }
 
 
@@ -684,7 +527,7 @@ t_max_err pktpy_import(t_pktpy* x, t_symbol* s)
         py_setglobal(py_name(s->s_name), mod);
 
         pktpy_bang_success(x);
-        object_post((t_object*)x, "imported: %s", s->s_name);
+        PKTPY_DEBUG(x, "imported: %s", s->s_name);
     }
     return MAX_ERR_NONE;
 
@@ -719,7 +562,7 @@ t_max_err pktpy_exec(t_pktpy* x, t_symbol* s, long argc, t_atom* argv)
     if(!ok) goto error;
 
     pktpy_bang_success(x);
-    object_post((t_object*)x, "exec %s", py_argv);
+    PKTPY_DEBUG(x, "exec %s", py_argv);
     return MAX_ERR_NONE;
 
 error:
@@ -744,7 +587,7 @@ t_max_err pktpy_eval(t_pktpy* x, t_symbol* s, long argc, t_atom* argv)
         return MAX_ERR_NONE;
     }
     char* py_argv = atom_getsym(argv)->s_name;
-    object_post((t_object*)x, "%s %s", s->s_name, py_argv);
+    PKTPY_DEBUG(x, "%s %s", s->s_name, py_argv);
 
     bool ok = py_eval(py_argv, NULL);
 
@@ -948,7 +791,7 @@ void pktpy_edclose(t_pktpy* x, char** text, long size)
 void pktpy_okclose(t_pktpy* x, char* s, short* result)
 {
     // see: https://cycling74.com/forums/text-editor-without-dirty-bit
-    object_post((t_object*)x, "okclose: called -- run-on-close: %d", x->p_run_on_close);
+    PKTPY_DEBUG(x, "okclose: called -- run-on-close: %d", x->p_run_on_close);
     *result = 3; // don't put up a dialog
     // const char *string = "custom save text";
     // memcpy(s, string, strlen(string)+1);
@@ -967,7 +810,7 @@ t_max_err pktpy_edsave(t_pktpy* x, char** text, long size)
 {
     if (x->p_run_on_save) {
 
-        object_post((t_object*)x, "run-on-save activated");
+        PKTPY_DEBUG(x, "run-on-save activated");
 
         bool ok = py_exec(*text, "<string>", EXEC_MODE, NULL);
         if(!ok) {
@@ -986,7 +829,7 @@ error:
 
 void pktpy_float(t_pktpy *x, double f)
 {
-    post("param0 f: %f", f);
+    PKTPY_DEBUG(x, "float: %f", f);
 }
 
 
@@ -1034,12 +877,9 @@ t_max_err pktpy_name_get(t_pktpy *x, t_object *attr, long *argc, t_atom **argv)
 
     if (argc && argv) {
         if (atom_alloc(argc, argv, &alloc)) {
-                return MAX_ERR_OUT_OF_MEM;
-            }
-            if (alloc) {
-                atom_setsym(*argv, x->name);
-                post("pktpy_name_get: %s", x->name->s_name);
+            return MAX_ERR_OUT_OF_MEM;
         }
+        atom_setsym(*argv, x->name);
     }
     return MAX_ERR_NONE;
 }
@@ -1048,7 +888,6 @@ t_max_err pktpy_name_set(t_pktpy *x, t_object *attr, long argc, t_atom *argv)
 {
     if (argc && argv) {
         x->name = atom_getsym(argv);
-        post("pktpy_name_set: %s", x->name->s_name);
         if (x->registered) {
             pktpy_register(x);
         }

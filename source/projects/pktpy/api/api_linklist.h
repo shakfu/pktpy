@@ -44,7 +44,7 @@ static bool Linklist__repr__(int argc, py_Ref argv) {
     char buf[256];
     if (self->linklist) {
         t_atom_long size = linklist_getsize(self->linklist);
-        snprintf(buf, sizeof(buf), "Linklist(size=%ld)", size);
+        snprintf(buf, sizeof(buf), "Linklist(size=%lld)", (long long)size);
     } else {
         snprintf(buf, sizeof(buf), "Linklist(null)");
     }

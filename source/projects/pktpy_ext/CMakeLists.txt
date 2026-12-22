@@ -44,3 +44,8 @@ target_link_libraries(
 
 
 include(${CMAKE_CURRENT_SOURCE_DIR}/../../max-sdk-base/script/max-posttarget.cmake)
+
+if (APPLE)
+    # Export only the entry point: pocketpy's symbols stay private.
+    target_link_libraries(${PROJECT_NAME} PRIVATE "-Wl,-exported_symbol,_ext_main")
+endif ()

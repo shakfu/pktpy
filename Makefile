@@ -5,7 +5,7 @@ PYDIR := $(PROJECTS)/py
 PKG_NAME = pktpy
 MAX_VERSIONS := 8 9
 
-.phony: all build clean setup update-submodules link snap test
+.phony: all build clean setup update-submodules link snap test sync-check sync
 
 all: build
 
@@ -18,13 +18,21 @@ build: clean
 
 test:
 	@cmake -S . -B build && \
-		cmake --build build --config Release --target pktpy_code_tests pktpy_repl_test && \
+		cmake --build build --config Release --target pktpy_code_tests pktpy_repl_test pktpy_convert_test && \
 		cd build && ctest -C Release --output-on-failure && \
 		cd .. && PYTHONDONTWRITEBYTECODE=1 uv run --no-project --with pytest -- \
 			python -m pytest -q -p no:cacheprovider source/scripts/tests
 
 clean:
 	@rm -rf externals build
+
+# Merge upstream commits into pktpy_code, pktpy_repl and their deps.
+# Reads ../mx-code-adapters and ../py; see source/scripts/sync_upstream.json.
+sync-check:
+	@cd source/scripts && python3 sync_upstream.py check
+
+sync:
+	@cd source/scripts && python3 sync_upstream.py sync
 
 
 setup: update-submodules link

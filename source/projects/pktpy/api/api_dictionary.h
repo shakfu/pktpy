@@ -44,7 +44,7 @@ static bool Dictionary__repr__(int argc, py_Ref argv) {
 
     t_atom_long count = dictionary_getentrycount(self->dict);
     char buf[256];
-    snprintf(buf, sizeof(buf), "Dictionary(entries=%ld)", count);
+    snprintf(buf, sizeof(buf), "Dictionary(entries=%lld)", (long long)count);
     py_newstr(py_retval(), buf);
     return true;
 }

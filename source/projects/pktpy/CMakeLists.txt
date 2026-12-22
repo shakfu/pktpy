@@ -50,6 +50,11 @@ target_include_directories(pktpy_repl_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} $
 target_link_libraries(pktpy_repl_test PRIVATE pocketpy)
 add_test(NAME pktpy_repl_test COMMAND pktpy_repl_test)
 
+add_executable(pktpy_convert_test tests/convert_test.c convert.c)
+target_include_directories(pktpy_convert_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${MAX_SDK_INCLUDES})
+target_link_libraries(pktpy_convert_test PRIVATE pocketpy)
+add_test(NAME pktpy_convert_test COMMAND pktpy_convert_test)
+
 if (APPLE)
     # Export only the entry point: pocketpy's symbols stay private.
     target_link_libraries(${PROJECT_NAME} PRIVATE "-Wl,-exported_symbol,_ext_main")

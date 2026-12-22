@@ -52,7 +52,7 @@ static bool Hashtab__repr__(int argc, py_Ref argv) {
     char buf[256];
     if (self->hashtab) {
         t_atom_long size = hashtab_getsize(self->hashtab);
-        snprintf(buf, sizeof(buf), "Hashtab(size=%ld)", size);
+        snprintf(buf, sizeof(buf), "Hashtab(size=%lld)", (long long)size);
     } else {
         snprintf(buf, sizeof(buf), "Hashtab(null)");
     }

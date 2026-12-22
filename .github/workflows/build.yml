@@ -1,0 +1,65 @@
+name: build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            name: macos
+            cmake_args: '"-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64"'
+          - os: windows-latest
+            name: windows
+            cmake_args: ""
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # LF checkouts: the script tests compare bytes of files read through git.
+      - run: git config --global core.autocrlf false
+
+      # max-sdk-base and mx-code; not recursive, mx-code's own SDK is unused.
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+
+      # tarfile's extraction filter needs 3.12.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release ${{ matrix.cmake_args }}
+
+      - name: Build
+        run: |
+          cmake --build build --config Release --parallel
+          cmake --build build --config Release --parallel --target pktpy_code_tests pktpy_repl_test pktpy_convert_test
+
+      - name: Test
+        working-directory: build
+        run: ctest -C Release --output-on-failure
+
+      - name: Test scripts
+        run: |
+          python -m pip install pytest
+          python -m pytest -q -p no:cacheprovider source/scripts/tests
+
+      # A tar keeps the file modes of the .mxo bundles; artifact uploads drop them.
+      - name: Archive externals
+        run: tar -cf externals.tar externals
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: externals-${{ matrix.name }}
+          path: externals.tar

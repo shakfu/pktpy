@@ -66,7 +66,7 @@ static bool Atom__repr__(int argc, py_Ref argv) {
 
     switch (atom_gettype(&self->atom)) {
         case A_LONG:
-            snprintf(buf, sizeof(buf), "Atom(%ld)", atom_getlong(&self->atom));
+            snprintf(buf, sizeof(buf), "Atom(%lld)", (long long)atom_getlong(&self->atom));
             break;
         case A_FLOAT:
             snprintf(buf, sizeof(buf), "Atom(%f)", atom_getfloat(&self->atom));
