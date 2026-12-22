@@ -135,6 +135,7 @@ source/
 │   └── tests/              # pytest tests for update_pocketpy.py
 └── max-sdk-base/           # Max SDK (git submodule)
 examples/
+├── pktpy/                  # hello.py, used by pktpy.maxhelp
 ├── pktpy_ext/              # Example scripts for pktpy_ext
 │   ├── README.md           # Complete pktpy_ext documentation
 │   ├── simple.py           # Basic example

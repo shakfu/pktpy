@@ -97,7 +97,7 @@ jobs:
           mkdir -p "$pkg/examples" "$pkg/docs"
           for t in artifacts/externals-*/externals.tar; do tar -xf "$t" -C "$pkg"; done
           cp -R help "$pkg/"
-          cp -R examples/pktpy_ext "$pkg/examples/"
+          cp -R examples/pktpy examples/pktpy_ext "$pkg/examples/"
           cp -R docs/refpages "$pkg/docs/"
           cp README.md LICENSE CHANGELOG.md "$pkg/"
           python3 - "$pkg/package-info.json" <<'PY'

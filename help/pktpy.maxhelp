@@ -4,1340 +4,2927 @@
 		"appversion": {
 			"major": 9,
 			"minor": 2,
-			"revision": 2,
+			"revision": 1,
 			"architecture": "x64",
 			"modernui": 1
 		},
 		"classnamespace": "box",
 		"rect": [
-			388.0,
-			212.0,
-			960.0,
-			480.0
+			100.0,
+			100.0,
+			720.0,
+			540.0
+		],
+		"gridsize": [
+			15.0,
+			15.0
 		],
 		"boxes": [
 			{
 				"box": {
-					"id": "obj-37",
-					"maxclass": "message",
-					"numinlets": 2,
-					"numoutlets": 1,
-					"outlettype": [
-						""
-					],
-					"patching_rect": [
-						396.5,
-						330.0,
-						151.0,
-						22.0
-					],
-					"text": "exec api.print_args(1\\,2\\,3)"
-				}
-			},
-			{
-				"box": {
-					"id": "obj-29",
-					"maxclass": "message",
-					"numinlets": 2,
-					"numoutlets": 1,
-					"outlettype": [
-						""
-					],
-					"patching_rect": [
-						396.5,
-						299.0,
-						151.0,
-						22.0
-					],
-					"text": "exec api.print_args(10\\,20)"
-				}
-			},
-			{
-				"box": {
-					"id": "obj-35",
-					"maxclass": "message",
-					"numinlets": 2,
-					"numoutlets": 1,
-					"outlettype": [
-						""
-					],
-					"patching_rect": [
-						402.0,
-						268.0,
-						131.0,
-						22.0
-					],
-					"text": "exec api.print_args(10)"
-				}
-			},
-			{
-				"box": {
-					"id": "obj-32",
-					"maxclass": "message",
-					"numinlets": 2,
-					"numoutlets": 1,
-					"outlettype": [
-						""
-					],
-					"patching_rect": [
-						402.0,
-						244.0,
-						118.0,
-						22.0
-					],
-					"text": "exec api.print_args()"
-				}
-			},
-			{
-				"box": {
-					"id": "obj-36",
-					"maxclass": "message",
-					"numinlets": 2,
-					"numoutlets": 1,
-					"outlettype": [
-						""
-					],
-					"patching_rect": [
-						443.0,
-						197.0,
-						90.0,
-						22.0
-					],
-					"text": "exec p.age=20"
-				}
-			},
-			{
-				"box": {
-					"id": "obj-30",
-					"maxclass": "message",
-					"numinlets": 2,
-					"numoutlets": 1,
-					"outlettype": [
-						""
-					],
-					"patching_rect": [
-						432.0,
-						167.0,
-						70.0,
-						22.0
-					],
-					"text": "exec p.id=5"
-				}
-			},
-			{
-				"box": {
-					"id": "obj-33",
-					"maxclass": "message",
-					"numinlets": 2,
-					"numoutlets": 1,
-					"outlettype": [
-						""
-					],
-					"patching_rect": [
-						373.0,
-						197.0,
-						64.0,
-						22.0
-					],
-					"text": "eval p.age"
-				}
-			},
-			{
-				"box": {
-					"id": "obj-31",
-					"maxclass": "message",
-					"numinlets": 2,
-					"numoutlets": 1,
-					"outlettype": [
-						""
-					],
-					"patching_rect": [
-						373.0,
-						167.0,
-						53.0,
-						22.0
-					],
-					"text": "eval p.id"
-				}
-			},
-			{
-				"box": {
-					"id": "obj-28",
-					"maxclass": "message",
-					"numinlets": 2,
-					"numoutlets": 1,
-					"outlettype": [
-						""
-					],
-					"patching_rect": [
-						373.0,
-						143.0,
-						116.0,
-						22.0
-					],
-					"text": "exec p=api.Person()"
-				}
-			},
-			{
-				"box": {
-					"id": "obj-9",
-					"maxclass": "message",
-					"numinlets": 2,
-					"numoutlets": 1,
-					"outlettype": [
-						""
-					],
-					"patching_rect": [
-						373.0,
-						115.0,
-						123.0,
-						22.0
-					],
-					"text": "exec p=api.Person(1)"
-				}
-			},
-			{
-				"box": {
-					"id": "obj-27",
-					"maxclass": "message",
-					"numinlets": 2,
-					"numoutlets": 1,
-					"outlettype": [
-						""
-					],
-					"patching_rect": [
-						373.0,
-						86.0,
-						150.0,
-						22.0
-					],
-					"text": "exec p=api.Person(1\\,10)"
-				}
-			},
-			{
-				"box": {
-					"fontface": 1,
-					"fontsize": 16.0,
-					"id": "obj-25",
 					"maxclass": "comment",
+					"patching_rect": [
+						10,
+						10,
+						300,
+						36.0
+					],
+					"text": "pktpy",
 					"numinlets": 1,
 					"numoutlets": 0,
-					"patching_rect": [
-						9.0,
-						4.0,
-						306.0,
-						24.0
-					],
-					"text": "pktpy: pocketpy 2.x in a Max external"
+					"linecount": 1,
+					"fontface": 1,
+					"fontsize": 24.0,
+					"id": "obj-1"
 				}
 			},
 			{
 				"box": {
-					"id": "obj-26",
-					"maxclass": "message",
-					"numinlets": 2,
-					"numoutlets": 1,
-					"outlettype": [
-						""
-					],
+					"maxclass": "comment",
 					"patching_rect": [
-						201.0,
-						97.0,
-						158.0,
-						22.0
+						10,
+						46,
+						600,
+						20.0
 					],
-					"text": "exec \"api.post('api.post ok')\""
+					"text": "Run Python in Max with pocketpy, a small Python 3 interpreter",
+					"numinlets": 1,
+					"numoutlets": 0,
+					"linecount": 1,
+					"id": "obj-2"
 				}
 			},
 			{
 				"box": {
-					"id": "obj-23",
-					"maxclass": "message",
-					"numinlets": 2,
-					"numoutlets": 1,
-					"outlettype": [
-						""
-					],
+					"maxclass": "newobj",
 					"patching_rect": [
-						134.5,
-						97.0,
-						61.0,
-						22.0
-					],
-					"text": "import api"
-				}
-			},
-			{
-				"box": {
-					"id": "obj-24",
-					"maxclass": "message",
-					"numinlets": 2,
-					"numoutlets": 1,
-					"outlettype": [
-						""
-					],
-					"patching_rect": [
-						277.0,
-						167.0,
-						94.0,
-						22.0
-					],
-					"text": "eval sys.version"
-				}
-			},
-			{
-				"box": {
-					"id": "obj-22",
-					"maxclass": "message",
-					"numinlets": 2,
-					"numoutlets": 1,
-					"outlettype": [
-						""
-					],
-					"patching_rect": [
-						277.0,
-						136.0,
-						63.0,
-						22.0
-					],
-					"text": "import sys"
-				}
-			},
-			{
-				"box": {
-					"id": "obj-20",
-					"maxclass": "message",
-					"numinlets": 2,
-					"numoutlets": 1,
-					"outlettype": [
-						""
-					],
-					"patching_rect": [
-						152.0,
-						132.0,
-						106.0,
-						22.0
-					],
-					"text": "execfile simple.py"
-				}
-			},
-			{
-				"box": {
-					"id": "obj-21",
-					"maxclass": "message",
-					"numinlets": 2,
-					"numoutlets": 1,
-					"outlettype": [
-						""
-					],
-					"patching_rect": [
-						29.5,
-						383.0,
-						92.0,
-						22.0
-					],
-					"text": "exec x=(1\\,2\\,3)"
-				}
-			},
-			{
-				"box": {
-					"id": "obj-19",
-					"maxclass": "message",
-					"numinlets": 2,
-					"numoutlets": 1,
-					"outlettype": [
-						""
-					],
-					"patching_rect": [
-						28.0,
-						353.0,
-						125.0,
-						22.0
-					],
-					"text": "exec x=list(range(10))"
-				}
-			},
-			{
-				"box": {
-					"id": "obj-18",
-					"maxclass": "message",
-					"numinlets": 2,
-					"numoutlets": 1,
-					"outlettype": [
-						""
-					],
-					"patching_rect": [
-						20.5,
-						321.0,
+						10.0,
+						100.0,
 						80.0,
 						22.0
 					],
-					"text": "exec x=False"
+					"text": "p basic",
+					"numinlets": 0,
+					"numoutlets": 0,
+					"patcher": {
+						"fileversion": 1,
+						"appversion": {
+							"major": 9,
+							"minor": 2,
+							"revision": 1,
+							"architecture": "x64",
+							"modernui": 1
+						},
+						"classnamespace": "box",
+						"rect": [
+							0.0,
+							26.0,
+							720.0,
+							514.0
+						],
+						"gridsize": [
+							15.0,
+							15.0
+						],
+						"boxes": [
+							{
+								"box": {
+									"maxclass": "comment",
+									"patching_rect": [
+										10,
+										10,
+										300,
+										36.0
+									],
+									"text": "pktpy",
+									"numinlets": 1,
+									"numoutlets": 0,
+									"linecount": 1,
+									"fontface": 1,
+									"fontsize": 24.0,
+									"id": "obj-1"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "comment",
+									"patching_rect": [
+										10,
+										46,
+										600,
+										20.0
+									],
+									"text": "Run Python in Max with pocketpy, a small Python 3 interpreter",
+									"numinlets": 1,
+									"numoutlets": 0,
+									"linecount": 1,
+									"id": "obj-2"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "newobj",
+									"patching_rect": [
+										20,
+										330,
+										60.0,
+										22.0
+									],
+									"text": "pktpy",
+									"numinlets": 1,
+									"numoutlets": 3,
+									"outlettype": [
+										"",
+										"bang",
+										"bang"
+									],
+									"id": "obj-3"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "newobj",
+									"patching_rect": [
+										20,
+										370,
+										74.0,
+										22.0
+									],
+									"text": "prepend set",
+									"numinlets": 1,
+									"numoutlets": 1,
+									"outlettype": [
+										""
+									],
+									"id": "obj-4"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "message",
+									"patching_rect": [
+										20,
+										400,
+										260.0,
+										22.0
+									],
+									"text": "",
+									"numinlets": 2,
+									"numoutlets": 1,
+									"outlettype": [
+										""
+									],
+									"id": "obj-5"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "button",
+									"patching_rect": [
+										120,
+										370,
+										24.0,
+										24.0
+									],
+									"numinlets": 1,
+									"numoutlets": 1,
+									"outlettype": [
+										"bang"
+									],
+									"parameter_enable": 0,
+									"id": "obj-6"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "button",
+									"patching_rect": [
+										200,
+										370,
+										24.0,
+										24.0
+									],
+									"numinlets": 1,
+									"numoutlets": 1,
+									"outlettype": [
+										"bang"
+									],
+									"parameter_enable": 0,
+									"id": "obj-7"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "comment",
+									"patching_rect": [
+										146,
+										372,
+										50,
+										20.0
+									],
+									"text": "error",
+									"numinlets": 1,
+									"numoutlets": 0,
+									"linecount": 1,
+									"id": "obj-8"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "comment",
+									"patching_rect": [
+										226,
+										372,
+										60,
+										20.0
+									],
+									"text": "success",
+									"numinlets": 1,
+									"numoutlets": 0,
+									"linecount": 1,
+									"id": "obj-9"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "message",
+									"patching_rect": [
+										20,
+										86,
+										121.6,
+										22.0
+									],
+									"text": "exec \"x = 6 * 7\"",
+									"numinlets": 2,
+									"numoutlets": 1,
+									"outlettype": [
+										""
+									],
+									"id": "obj-10"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "comment",
+									"patching_rect": [
+										280,
+										86,
+										420.0,
+										20.0
+									],
+									"text": "exec runs statements; only a bang comes out",
+									"numinlets": 1,
+									"numoutlets": 0,
+									"linecount": 1,
+									"id": "obj-11"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "message",
+									"patching_rect": [
+										20,
+										116,
+										55.599999999999994,
+										22.0
+									],
+									"text": "eval x",
+									"numinlets": 2,
+									"numoutlets": 1,
+									"outlettype": [
+										""
+									],
+									"id": "obj-12"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "comment",
+									"patching_rect": [
+										280,
+										116,
+										420.0,
+										20.0
+									],
+									"text": "eval evaluates an expression; its value comes out the left outlet",
+									"numinlets": 1,
+									"numoutlets": 0,
+									"linecount": 1,
+									"id": "obj-13"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "message",
+									"patching_rect": [
+										20,
+										146,
+										95.19999999999999,
+										22.0
+									],
+									"text": "eval \"x / 4\"",
+									"numinlets": 2,
+									"numoutlets": 1,
+									"outlettype": [
+										""
+									],
+									"id": "obj-14"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "comment",
+									"patching_rect": [
+										280,
+										146,
+										420.0,
+										20.0
+									],
+									"text": "quote code that has spaces or commas",
+									"numinlets": 1,
+									"numoutlets": 0,
+									"linecount": 1,
+									"id": "obj-15"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "message",
+									"patching_rect": [
+										20,
+										176,
+										88.6,
+										22.0
+									],
+									"text": "import math",
+									"numinlets": 2,
+									"numoutlets": 1,
+									"outlettype": [
+										""
+									],
+									"id": "obj-16"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "comment",
+									"patching_rect": [
+										280,
+										176,
+										420.0,
+										20.0
+									],
+									"text": "import a module into __main__",
+									"numinlets": 1,
+									"numoutlets": 0,
+									"linecount": 1,
+									"id": "obj-17"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "message",
+									"patching_rect": [
+										20,
+										206,
+										141.39999999999998,
+										22.0
+									],
+									"text": "eval \"math.sqrt(2)\"",
+									"numinlets": 2,
+									"numoutlets": 1,
+									"outlettype": [
+										""
+									],
+									"id": "obj-18"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "message",
+									"patching_rect": [
+										20,
+										236,
+										207.39999999999998,
+										22.0
+									],
+									"text": "exec \"y = [x, x + 1]\", eval y",
+									"numinlets": 2,
+									"numoutlets": 1,
+									"outlettype": [
+										""
+									],
+									"id": "obj-19"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "comment",
+									"patching_rect": [
+										280,
+										236,
+										420.0,
+										20.0
+									],
+									"text": "a comma outside quotes sends two messages",
+									"numinlets": 1,
+									"numoutlets": 0,
+									"linecount": 1,
+									"id": "obj-20"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "message",
+									"patching_rect": [
+										20,
+										266,
+										95.19999999999999,
+										22.0
+									],
+									"text": "exec \"1 / 0\"",
+									"numinlets": 2,
+									"numoutlets": 1,
+									"outlettype": [
+										""
+									],
+									"id": "obj-21"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "comment",
+									"patching_rect": [
+										280,
+										266,
+										420.0,
+										20.0
+									],
+									"text": "an error: traceback in the Max console, middle outlet bangs",
+									"numinlets": 1,
+									"numoutlets": 0,
+									"linecount": 1,
+									"id": "obj-22"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "comment",
+									"patching_rect": [
+										330,
+										330,
+										370,
+										62.0
+									],
+									"text": "Double-click pktpy to open a text editor;\nclosing the editor runs its code.\n\nAll pktpy objects share one Python __main__.",
+									"numinlets": 1,
+									"numoutlets": 0,
+									"linecount": 4,
+									"id": "obj-23"
+								}
+							}
+						],
+						"lines": [
+							{
+								"patchline": {
+									"source": [
+										"obj-3",
+										0
+									],
+									"destination": [
+										"obj-4",
+										0
+									]
+								}
+							},
+							{
+								"patchline": {
+									"source": [
+										"obj-4",
+										0
+									],
+									"destination": [
+										"obj-5",
+										0
+									]
+								}
+							},
+							{
+								"patchline": {
+									"source": [
+										"obj-3",
+										1
+									],
+									"destination": [
+										"obj-6",
+										0
+									]
+								}
+							},
+							{
+								"patchline": {
+									"source": [
+										"obj-3",
+										2
+									],
+									"destination": [
+										"obj-7",
+										0
+									]
+								}
+							},
+							{
+								"patchline": {
+									"source": [
+										"obj-10",
+										0
+									],
+									"destination": [
+										"obj-3",
+										0
+									]
+								}
+							},
+							{
+								"patchline": {
+									"source": [
+										"obj-12",
+										0
+									],
+									"destination": [
+										"obj-3",
+										0
+									]
+								}
+							},
+							{
+								"patchline": {
+									"source": [
+										"obj-14",
+										0
+									],
+									"destination": [
+										"obj-3",
+										0
+									]
+								}
+							},
+							{
+								"patchline": {
+									"source": [
+										"obj-16",
+										0
+									],
+									"destination": [
+										"obj-3",
+										0
+									]
+								}
+							},
+							{
+								"patchline": {
+									"source": [
+										"obj-18",
+										0
+									],
+									"destination": [
+										"obj-3",
+										0
+									]
+								}
+							},
+							{
+								"patchline": {
+									"source": [
+										"obj-19",
+										0
+									],
+									"destination": [
+										"obj-3",
+										0
+									]
+								}
+							},
+							{
+								"patchline": {
+									"source": [
+										"obj-21",
+										0
+									],
+									"destination": [
+										"obj-3",
+										0
+									]
+								}
+							}
+						],
+						"autosave": 0,
+						"showontab": 1
+					},
+					"id": "obj-3"
 				}
 			},
 			{
 				"box": {
-					"id": "obj-17",
-					"maxclass": "message",
-					"numinlets": 2,
-					"numoutlets": 1,
-					"outlettype": [
-						""
-					],
+					"maxclass": "newobj",
 					"patching_rect": [
-						20.5,
-						295.0,
-						74.0,
+						100.0,
+						100.0,
+						80.0,
 						22.0
 					],
-					"text": "exec x=True"
+					"text": "p values",
+					"numinlets": 0,
+					"numoutlets": 0,
+					"patcher": {
+						"fileversion": 1,
+						"appversion": {
+							"major": 9,
+							"minor": 2,
+							"revision": 1,
+							"architecture": "x64",
+							"modernui": 1
+						},
+						"classnamespace": "box",
+						"rect": [
+							0.0,
+							26.0,
+							720.0,
+							514.0
+						],
+						"gridsize": [
+							15.0,
+							15.0
+						],
+						"boxes": [
+							{
+								"box": {
+									"maxclass": "comment",
+									"patching_rect": [
+										10,
+										10,
+										300,
+										36.0
+									],
+									"text": "pktpy",
+									"numinlets": 1,
+									"numoutlets": 0,
+									"linecount": 1,
+									"fontface": 1,
+									"fontsize": 24.0,
+									"id": "obj-1"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "comment",
+									"patching_rect": [
+										10,
+										46,
+										600,
+										20.0
+									],
+									"text": "Run Python in Max with pocketpy, a small Python 3 interpreter",
+									"numinlets": 1,
+									"numoutlets": 0,
+									"linecount": 1,
+									"id": "obj-2"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "comment",
+									"patching_rect": [
+										10,
+										70,
+										680,
+										20.0
+									],
+									"text": "What eval sends out the left outlet, for each Python type:",
+									"numinlets": 1,
+									"numoutlets": 0,
+									"linecount": 1,
+									"id": "obj-3"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "newobj",
+									"patching_rect": [
+										20,
+										360,
+										60.0,
+										22.0
+									],
+									"text": "pktpy",
+									"numinlets": 1,
+									"numoutlets": 3,
+									"outlettype": [
+										"",
+										"bang",
+										"bang"
+									],
+									"id": "obj-4"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "newobj",
+									"patching_rect": [
+										20,
+										400,
+										74.0,
+										22.0
+									],
+									"text": "prepend set",
+									"numinlets": 1,
+									"numoutlets": 1,
+									"outlettype": [
+										""
+									],
+									"id": "obj-5"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "message",
+									"patching_rect": [
+										20,
+										430,
+										300.0,
+										22.0
+									],
+									"text": "",
+									"numinlets": 2,
+									"numoutlets": 1,
+									"outlettype": [
+										""
+									],
+									"id": "obj-6"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "button",
+									"patching_rect": [
+										120,
+										400,
+										24.0,
+										24.0
+									],
+									"numinlets": 1,
+									"numoutlets": 1,
+									"outlettype": [
+										"bang"
+									],
+									"parameter_enable": 0,
+									"id": "obj-7"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "button",
+									"patching_rect": [
+										200,
+										400,
+										24.0,
+										24.0
+									],
+									"numinlets": 1,
+									"numoutlets": 1,
+									"outlettype": [
+										"bang"
+									],
+									"parameter_enable": 0,
+									"id": "obj-8"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "comment",
+									"patching_rect": [
+										146,
+										402,
+										50,
+										20.0
+									],
+									"text": "error",
+									"numinlets": 1,
+									"numoutlets": 0,
+									"linecount": 1,
+									"id": "obj-9"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "comment",
+									"patching_rect": [
+										226,
+										402,
+										60,
+										20.0
+									],
+									"text": "success",
+									"numinlets": 1,
+									"numoutlets": 0,
+									"linecount": 1,
+									"id": "obj-10"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "message",
+									"patching_rect": [
+										20,
+										96,
+										62.199999999999996,
+										22.0
+									],
+									"text": "eval 42",
+									"numinlets": 2,
+									"numoutlets": 1,
+									"outlettype": [
+										""
+									],
+									"id": "obj-11"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "comment",
+									"patching_rect": [
+										230,
+										96,
+										470.0,
+										20.0
+									],
+									"text": "int: 42",
+									"numinlets": 1,
+									"numoutlets": 0,
+									"linecount": 1,
+									"id": "obj-12"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "message",
+									"patching_rect": [
+										20,
+										126,
+										68.8,
+										22.0
+									],
+									"text": "eval 2.5",
+									"numinlets": 2,
+									"numoutlets": 1,
+									"outlettype": [
+										""
+									],
+									"id": "obj-13"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "comment",
+									"patching_rect": [
+										230,
+										126,
+										470.0,
+										20.0
+									],
+									"text": "float: 2.5",
+									"numinlets": 1,
+									"numoutlets": 0,
+									"linecount": 1,
+									"id": "obj-14"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "message",
+									"patching_rect": [
+										20,
+										156,
+										148.0,
+										22.0
+									],
+									"text": "eval \"'hello world'\"",
+									"numinlets": 2,
+									"numoutlets": 1,
+									"outlettype": [
+										""
+									],
+									"id": "obj-15"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "comment",
+									"patching_rect": [
+										230,
+										156,
+										470.0,
+										20.0
+									],
+									"text": "str: one symbol, hello world",
+									"numinlets": 1,
+									"numoutlets": 0,
+									"linecount": 1,
+									"id": "obj-16"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "message",
+									"patching_rect": [
+										20,
+										186,
+										75.4,
+										22.0
+									],
+									"text": "eval True",
+									"numinlets": 2,
+									"numoutlets": 1,
+									"outlettype": [
+										""
+									],
+									"id": "obj-17"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "comment",
+									"patching_rect": [
+										230,
+										186,
+										470.0,
+										20.0
+									],
+									"text": "bool: 1 or 0",
+									"numinlets": 1,
+									"numoutlets": 0,
+									"linecount": 1,
+									"id": "obj-18"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "message",
+									"patching_rect": [
+										20,
+										216,
+										148.0,
+										22.0
+									],
+									"text": "eval \"[1, 2.5, 'a']\"",
+									"numinlets": 2,
+									"numoutlets": 1,
+									"outlettype": [
+										""
+									],
+									"id": "obj-19"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "comment",
+									"patching_rect": [
+										230,
+										216,
+										470.0,
+										20.0
+									],
+									"text": "list: a Max list, 1 2.5 a",
+									"numinlets": 1,
+									"numoutlets": 0,
+									"linecount": 1,
+									"id": "obj-20"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "message",
+									"patching_rect": [
+										20,
+										246,
+										101.8,
+										22.0
+									],
+									"text": "eval \"(3, 4)\"",
+									"numinlets": 2,
+									"numoutlets": 1,
+									"outlettype": [
+										""
+									],
+									"id": "obj-21"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "comment",
+									"patching_rect": [
+										230,
+										246,
+										470.0,
+										20.0
+									],
+									"text": "tuple: a Max list, 3 4",
+									"numinlets": 1,
+									"numoutlets": 0,
+									"linecount": 1,
+									"id": "obj-22"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "message",
+									"patching_rect": [
+										20,
+										276,
+										154.6,
+										22.0
+									],
+									"text": "eval \"list(range(8))\"",
+									"numinlets": 2,
+									"numoutlets": 1,
+									"outlettype": [
+										""
+									],
+									"id": "obj-23"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "comment",
+									"patching_rect": [
+										230,
+										276,
+										470.0,
+										20.0
+									],
+									"text": "0 1 2 3 4 5 6 7",
+									"numinlets": 1,
+									"numoutlets": 0,
+									"linecount": 1,
+									"id": "obj-24"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "message",
+									"patching_rect": [
+										20,
+										306,
+										75.4,
+										22.0
+									],
+									"text": "eval None",
+									"numinlets": 2,
+									"numoutlets": 1,
+									"outlettype": [
+										""
+									],
+									"id": "obj-25"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "comment",
+									"patching_rect": [
+										230,
+										306,
+										470.0,
+										34.0
+									],
+									"text": "None, dict and other types: an error in the Max console,\nnothing out the left outlet",
+									"numinlets": 1,
+									"numoutlets": 0,
+									"linecount": 2,
+									"id": "obj-26"
+								}
+							}
+						],
+						"lines": [
+							{
+								"patchline": {
+									"source": [
+										"obj-4",
+										0
+									],
+									"destination": [
+										"obj-5",
+										0
+									]
+								}
+							},
+							{
+								"patchline": {
+									"source": [
+										"obj-5",
+										0
+									],
+									"destination": [
+										"obj-6",
+										0
+									]
+								}
+							},
+							{
+								"patchline": {
+									"source": [
+										"obj-4",
+										1
+									],
+									"destination": [
+										"obj-7",
+										0
+									]
+								}
+							},
+							{
+								"patchline": {
+									"source": [
+										"obj-4",
+										2
+									],
+									"destination": [
+										"obj-8",
+										0
+									]
+								}
+							},
+							{
+								"patchline": {
+									"source": [
+										"obj-11",
+										0
+									],
+									"destination": [
+										"obj-4",
+										0
+									]
+								}
+							},
+							{
+								"patchline": {
+									"source": [
+										"obj-13",
+										0
+									],
+									"destination": [
+										"obj-4",
+										0
+									]
+								}
+							},
+							{
+								"patchline": {
+									"source": [
+										"obj-15",
+										0
+									],
+									"destination": [
+										"obj-4",
+										0
+									]
+								}
+							},
+							{
+								"patchline": {
+									"source": [
+										"obj-17",
+										0
+									],
+									"destination": [
+										"obj-4",
+										0
+									]
+								}
+							},
+							{
+								"patchline": {
+									"source": [
+										"obj-19",
+										0
+									],
+									"destination": [
+										"obj-4",
+										0
+									]
+								}
+							},
+							{
+								"patchline": {
+									"source": [
+										"obj-21",
+										0
+									],
+									"destination": [
+										"obj-4",
+										0
+									]
+								}
+							},
+							{
+								"patchline": {
+									"source": [
+										"obj-23",
+										0
+									],
+									"destination": [
+										"obj-4",
+										0
+									]
+								}
+							},
+							{
+								"patchline": {
+									"source": [
+										"obj-25",
+										0
+									],
+									"destination": [
+										"obj-4",
+										0
+									]
+								}
+							}
+						],
+						"autosave": 0,
+						"showontab": 1
+					},
+					"id": "obj-4"
 				}
 			},
 			{
 				"box": {
-					"id": "obj-16",
-					"maxclass": "message",
-					"numinlets": 2,
-					"numoutlets": 1,
-					"outlettype": [
-						""
-					],
+					"maxclass": "newobj",
 					"patching_rect": [
-						18.0,
-						265.0,
-						79.0,
+						190.0,
+						100.0,
+						80.0,
 						22.0
 					],
-					"text": "exec x=2*'ok'"
+					"text": "p files",
+					"numinlets": 0,
+					"numoutlets": 0,
+					"patcher": {
+						"fileversion": 1,
+						"appversion": {
+							"major": 9,
+							"minor": 2,
+							"revision": 1,
+							"architecture": "x64",
+							"modernui": 1
+						},
+						"classnamespace": "box",
+						"rect": [
+							0.0,
+							26.0,
+							720.0,
+							514.0
+						],
+						"gridsize": [
+							15.0,
+							15.0
+						],
+						"boxes": [
+							{
+								"box": {
+									"maxclass": "comment",
+									"patching_rect": [
+										10,
+										10,
+										300,
+										36.0
+									],
+									"text": "pktpy",
+									"numinlets": 1,
+									"numoutlets": 0,
+									"linecount": 1,
+									"fontface": 1,
+									"fontsize": 24.0,
+									"id": "obj-1"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "comment",
+									"patching_rect": [
+										10,
+										46,
+										600,
+										20.0
+									],
+									"text": "Run Python in Max with pocketpy, a small Python 3 interpreter",
+									"numinlets": 1,
+									"numoutlets": 0,
+									"linecount": 1,
+									"id": "obj-2"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "comment",
+									"patching_rect": [
+										10,
+										70,
+										330,
+										34.0
+									],
+									"text": "Files are found in the Max search path.\nhello.py is in examples/pktpy/.",
+									"numinlets": 1,
+									"numoutlets": 0,
+									"linecount": 2,
+									"id": "obj-3"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "newobj",
+									"patching_rect": [
+										20,
+										360,
+										60.0,
+										22.0
+									],
+									"text": "pktpy",
+									"numinlets": 1,
+									"numoutlets": 3,
+									"outlettype": [
+										"",
+										"bang",
+										"bang"
+									],
+									"id": "obj-4"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "newobj",
+									"patching_rect": [
+										20,
+										400,
+										74.0,
+										22.0
+									],
+									"text": "prepend set",
+									"numinlets": 1,
+									"numoutlets": 1,
+									"outlettype": [
+										""
+									],
+									"id": "obj-5"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "message",
+									"patching_rect": [
+										20,
+										430,
+										260.0,
+										22.0
+									],
+									"text": "",
+									"numinlets": 2,
+									"numoutlets": 1,
+									"outlettype": [
+										""
+									],
+									"id": "obj-6"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "button",
+									"patching_rect": [
+										120,
+										400,
+										24.0,
+										24.0
+									],
+									"numinlets": 1,
+									"numoutlets": 1,
+									"outlettype": [
+										"bang"
+									],
+									"parameter_enable": 0,
+									"id": "obj-7"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "button",
+									"patching_rect": [
+										200,
+										400,
+										24.0,
+										24.0
+									],
+									"numinlets": 1,
+									"numoutlets": 1,
+									"outlettype": [
+										"bang"
+									],
+									"parameter_enable": 0,
+									"id": "obj-8"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "comment",
+									"patching_rect": [
+										146,
+										402,
+										50,
+										20.0
+									],
+									"text": "error",
+									"numinlets": 1,
+									"numoutlets": 0,
+									"linecount": 1,
+									"id": "obj-9"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "comment",
+									"patching_rect": [
+										226,
+										402,
+										60,
+										20.0
+									],
+									"text": "success",
+									"numinlets": 1,
+									"numoutlets": 0,
+									"linecount": 1,
+									"id": "obj-10"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "message",
+									"patching_rect": [
+										20,
+										116,
+										128.2,
+										22.0
+									],
+									"text": "execfile hello.py",
+									"numinlets": 2,
+									"numoutlets": 1,
+									"outlettype": [
+										""
+									],
+									"id": "obj-11"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "comment",
+									"patching_rect": [
+										180,
+										116,
+										180,
+										20.0
+									],
+									"text": "run a file",
+									"numinlets": 1,
+									"numoutlets": 0,
+									"linecount": 1,
+									"id": "obj-12"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "message",
+									"patching_rect": [
+										20,
+										146,
+										141.39999999999998,
+										22.0
+									],
+									"text": "eval \"greet('max')\"",
+									"numinlets": 2,
+									"numoutlets": 1,
+									"outlettype": [
+										""
+									],
+									"id": "obj-13"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "comment",
+									"patching_rect": [
+										180,
+										146,
+										180,
+										20.0
+									],
+									"text": "use what it defined",
+									"numinlets": 1,
+									"numoutlets": 0,
+									"linecount": 1,
+									"id": "obj-14"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "message",
+									"patching_rect": [
+										20,
+										176,
+										101.8,
+										22.0
+									],
+									"text": "read hello.py",
+									"numinlets": 2,
+									"numoutlets": 1,
+									"outlettype": [
+										""
+									],
+									"id": "obj-15"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "comment",
+									"patching_rect": [
+										180,
+										176,
+										180,
+										20.0
+									],
+									"text": "read into the editor, not run",
+									"numinlets": 1,
+									"numoutlets": 0,
+									"linecount": 1,
+									"id": "obj-16"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "message",
+									"patching_rect": [
+										20,
+										206,
+										35.8,
+										22.0
+									],
+									"text": "run",
+									"numinlets": 2,
+									"numoutlets": 1,
+									"outlettype": [
+										""
+									],
+									"id": "obj-17"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "comment",
+									"patching_rect": [
+										180,
+										206,
+										180,
+										20.0
+									],
+									"text": "run the editor's code",
+									"numinlets": 1,
+									"numoutlets": 0,
+									"linecount": 1,
+									"id": "obj-18"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "message",
+									"patching_rect": [
+										20,
+										236,
+										101.8,
+										22.0
+									],
+									"text": "load hello.py",
+									"numinlets": 2,
+									"numoutlets": 1,
+									"outlettype": [
+										""
+									],
+									"id": "obj-19"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "comment",
+									"patching_rect": [
+										180,
+										236,
+										180,
+										20.0
+									],
+									"text": "read, then run",
+									"numinlets": 1,
+									"numoutlets": 0,
+									"linecount": 1,
+									"id": "obj-20"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "comment",
+									"patching_rect": [
+										20,
+										280,
+										330,
+										34.0
+									],
+									"text": "Double-click pktpy to see the editor;\nclosing it runs the code.",
+									"numinlets": 1,
+									"numoutlets": 0,
+									"linecount": 2,
+									"id": "obj-21"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "comment",
+									"patching_rect": [
+										370,
+										70,
+										330,
+										48.0
+									],
+									"text": "pktpy_code: an editor box in the patch.\nCmd-Return sends the block at the caret,\nShift-Return the line, as exec or eval.",
+									"numinlets": 1,
+									"numoutlets": 0,
+									"linecount": 3,
+									"id": "obj-22"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "pktpy_code",
+									"patching_rect": [
+										370.0,
+										124.0,
+										330.0,
+										200.0
+									],
+									"numinlets": 1,
+									"numoutlets": 1,
+									"outlettype": [
+										""
+									],
+									"pktpy_code_text": "import math\n\nr = 2\nmath.pi * r ** 2\n",
+									"pktpy_code_caret": 0,
+									"pktpy_code_scroll": 0.0,
+									"id": "obj-23"
+								}
+							}
+						],
+						"lines": [
+							{
+								"patchline": {
+									"source": [
+										"obj-4",
+										0
+									],
+									"destination": [
+										"obj-5",
+										0
+									]
+								}
+							},
+							{
+								"patchline": {
+									"source": [
+										"obj-5",
+										0
+									],
+									"destination": [
+										"obj-6",
+										0
+									]
+								}
+							},
+							{
+								"patchline": {
+									"source": [
+										"obj-4",
+										1
+									],
+									"destination": [
+										"obj-7",
+										0
+									]
+								}
+							},
+							{
+								"patchline": {
+									"source": [
+										"obj-4",
+										2
+									],
+									"destination": [
+										"obj-8",
+										0
+									]
+								}
+							},
+							{
+								"patchline": {
+									"source": [
+										"obj-11",
+										0
+									],
+									"destination": [
+										"obj-4",
+										0
+									]
+								}
+							},
+							{
+								"patchline": {
+									"source": [
+										"obj-13",
+										0
+									],
+									"destination": [
+										"obj-4",
+										0
+									]
+								}
+							},
+							{
+								"patchline": {
+									"source": [
+										"obj-15",
+										0
+									],
+									"destination": [
+										"obj-4",
+										0
+									]
+								}
+							},
+							{
+								"patchline": {
+									"source": [
+										"obj-17",
+										0
+									],
+									"destination": [
+										"obj-4",
+										0
+									]
+								}
+							},
+							{
+								"patchline": {
+									"source": [
+										"obj-19",
+										0
+									],
+									"destination": [
+										"obj-4",
+										0
+									]
+								}
+							},
+							{
+								"patchline": {
+									"source": [
+										"obj-23",
+										0
+									],
+									"destination": [
+										"obj-4",
+										0
+									]
+								}
+							}
+						],
+						"autosave": 0,
+						"showontab": 1
+					},
+					"id": "obj-5"
 				}
 			},
 			{
 				"box": {
-					"id": "obj-14",
-					"maxclass": "message",
-					"numinlets": 2,
-					"numoutlets": 1,
-					"outlettype": [
-						""
-					],
+					"maxclass": "newobj",
 					"patching_rect": [
-						19.5,
-						233.0,
-						64.0,
+						280.0,
+						100.0,
+						80.0,
 						22.0
 					],
-					"text": "exec x=10"
+					"text": "p api",
+					"numinlets": 0,
+					"numoutlets": 0,
+					"patcher": {
+						"fileversion": 1,
+						"appversion": {
+							"major": 9,
+							"minor": 2,
+							"revision": 1,
+							"architecture": "x64",
+							"modernui": 1
+						},
+						"classnamespace": "box",
+						"rect": [
+							0.0,
+							26.0,
+							720.0,
+							514.0
+						],
+						"gridsize": [
+							15.0,
+							15.0
+						],
+						"boxes": [
+							{
+								"box": {
+									"maxclass": "comment",
+									"patching_rect": [
+										10,
+										10,
+										300,
+										36.0
+									],
+									"text": "pktpy",
+									"numinlets": 1,
+									"numoutlets": 0,
+									"linecount": 1,
+									"fontface": 1,
+									"fontsize": 24.0,
+									"id": "obj-1"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "comment",
+									"patching_rect": [
+										10,
+										46,
+										600,
+										20.0
+									],
+									"text": "Run Python in Max with pocketpy, a small Python 3 interpreter",
+									"numinlets": 1,
+									"numoutlets": 0,
+									"linecount": 1,
+									"id": "obj-2"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "comment",
+									"patching_rect": [
+										10,
+										70,
+										680,
+										20.0
+									],
+									"text": "The api module calls the Max API from Python.",
+									"numinlets": 1,
+									"numoutlets": 0,
+									"linecount": 1,
+									"id": "obj-3"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "newobj",
+									"patching_rect": [
+										20,
+										400,
+										60.0,
+										22.0
+									],
+									"text": "pktpy",
+									"numinlets": 1,
+									"numoutlets": 3,
+									"outlettype": [
+										"",
+										"bang",
+										"bang"
+									],
+									"id": "obj-4"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "newobj",
+									"patching_rect": [
+										20,
+										440,
+										74.0,
+										22.0
+									],
+									"text": "prepend set",
+									"numinlets": 1,
+									"numoutlets": 1,
+									"outlettype": [
+										""
+									],
+									"id": "obj-5"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "message",
+									"patching_rect": [
+										20,
+										470,
+										260.0,
+										22.0
+									],
+									"text": "",
+									"numinlets": 2,
+									"numoutlets": 1,
+									"outlettype": [
+										""
+									],
+									"id": "obj-6"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "button",
+									"patching_rect": [
+										120,
+										440,
+										24.0,
+										24.0
+									],
+									"numinlets": 1,
+									"numoutlets": 1,
+									"outlettype": [
+										"bang"
+									],
+									"parameter_enable": 0,
+									"id": "obj-7"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "button",
+									"patching_rect": [
+										200,
+										440,
+										24.0,
+										24.0
+									],
+									"numinlets": 1,
+									"numoutlets": 1,
+									"outlettype": [
+										"bang"
+									],
+									"parameter_enable": 0,
+									"id": "obj-8"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "comment",
+									"patching_rect": [
+										146,
+										442,
+										50,
+										20.0
+									],
+									"text": "error",
+									"numinlets": 1,
+									"numoutlets": 0,
+									"linecount": 1,
+									"id": "obj-9"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "comment",
+									"patching_rect": [
+										226,
+										442,
+										60,
+										20.0
+									],
+									"text": "success",
+									"numinlets": 1,
+									"numoutlets": 0,
+									"linecount": 1,
+									"id": "obj-10"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "message",
+									"patching_rect": [
+										20,
+										96,
+										82.0,
+										22.0
+									],
+									"text": "import api",
+									"numinlets": 2,
+									"numoutlets": 1,
+									"outlettype": [
+										""
+									],
+									"id": "obj-11"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "comment",
+									"patching_rect": [
+										330,
+										96,
+										370.0,
+										20.0
+									],
+									"text": "import it once; every pktpy shares it",
+									"numinlets": 1,
+									"numoutlets": 0,
+									"linecount": 1,
+									"id": "obj-12"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "message",
+									"patching_rect": [
+										20,
+										126,
+										253.6,
+										22.0
+									],
+									"text": "exec \"api.post('hello from Python')\"",
+									"numinlets": 2,
+									"numoutlets": 1,
+									"outlettype": [
+										""
+									],
+									"id": "obj-13"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "comment",
+									"patching_rect": [
+										330,
+										126,
+										370.0,
+										20.0
+									],
+									"text": "post to the Max console",
+									"numinlets": 1,
+									"numoutlets": 0,
+									"linecount": 1,
+									"id": "obj-14"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "message",
+									"patching_rect": [
+										20,
+										156,
+										161.2,
+										22.0
+									],
+									"text": "exec \"print(dir(api))\"",
+									"numinlets": 2,
+									"numoutlets": 1,
+									"outlettype": [
+										""
+									],
+									"id": "obj-15"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "comment",
+									"patching_rect": [
+										330,
+										156,
+										370.0,
+										20.0
+									],
+									"text": "list the api module in the Max console",
+									"numinlets": 1,
+									"numoutlets": 0,
+									"linecount": 1,
+									"id": "obj-16"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "comment",
+									"patching_rect": [
+										20,
+										196,
+										680,
+										20.0
+									],
+									"text": "api.Clock: call Python on a timer, on Max's main thread",
+									"numinlets": 1,
+									"numoutlets": 0,
+									"linecount": 1,
+									"fontface": 1,
+									"id": "obj-17"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "message",
+									"patching_rect": [
+										20,
+										222,
+										128.2,
+										22.0
+									],
+									"text": "exec \"ticks = []\"",
+									"numinlets": 2,
+									"numoutlets": 1,
+									"outlettype": [
+										""
+									],
+									"id": "obj-18"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "comment",
+									"patching_rect": [
+										470,
+										222,
+										230.0,
+										20.0
+									],
+									"text": "reset the count",
+									"numinlets": 1,
+									"numoutlets": 0,
+									"linecount": 1,
+									"id": "obj-19"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "message",
+									"patching_rect": [
+										20,
+										252,
+										438.4,
+										22.0
+									],
+									"text": "exec \"c = api.Clock(0, lambda: ticks.append(1) or c.delay(500))\"",
+									"numinlets": 2,
+									"numoutlets": 1,
+									"outlettype": [
+										""
+									],
+									"id": "obj-20"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "comment",
+									"patching_rect": [
+										470,
+										252,
+										230.0,
+										20.0
+									],
+									"text": "a clock that re-arms itself",
+									"numinlets": 1,
+									"numoutlets": 0,
+									"linecount": 1,
+									"id": "obj-21"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "message",
+									"patching_rect": [
+										20,
+										282,
+										141.39999999999998,
+										22.0
+									],
+									"text": "exec \"c.delay(500)\"",
+									"numinlets": 2,
+									"numoutlets": 1,
+									"outlettype": [
+										""
+									],
+									"id": "obj-22"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "comment",
+									"patching_rect": [
+										470,
+										282,
+										230.0,
+										20.0
+									],
+									"text": "start",
+									"numinlets": 1,
+									"numoutlets": 0,
+									"linecount": 1,
+									"id": "obj-23"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "message",
+									"patching_rect": [
+										20,
+										312,
+										121.6,
+										22.0
+									],
+									"text": "exec \"c.unset()\"",
+									"numinlets": 2,
+									"numoutlets": 1,
+									"outlettype": [
+										""
+									],
+									"id": "obj-24"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "comment",
+									"patching_rect": [
+										470,
+										312,
+										230.0,
+										20.0
+									],
+									"text": "stop",
+									"numinlets": 1,
+									"numoutlets": 0,
+									"linecount": 1,
+									"id": "obj-25"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "message",
+									"patching_rect": [
+										20,
+										342,
+										128.2,
+										22.0
+									],
+									"text": "eval \"len(ticks)\"",
+									"numinlets": 2,
+									"numoutlets": 1,
+									"outlettype": [
+										""
+									],
+									"id": "obj-26"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "comment",
+									"patching_rect": [
+										470,
+										342,
+										230.0,
+										20.0
+									],
+									"text": "count the ticks",
+									"numinlets": 1,
+									"numoutlets": 0,
+									"linecount": 1,
+									"id": "obj-27"
+								}
+							}
+						],
+						"lines": [
+							{
+								"patchline": {
+									"source": [
+										"obj-4",
+										0
+									],
+									"destination": [
+										"obj-5",
+										0
+									]
+								}
+							},
+							{
+								"patchline": {
+									"source": [
+										"obj-5",
+										0
+									],
+									"destination": [
+										"obj-6",
+										0
+									]
+								}
+							},
+							{
+								"patchline": {
+									"source": [
+										"obj-4",
+										1
+									],
+									"destination": [
+										"obj-7",
+										0
+									]
+								}
+							},
+							{
+								"patchline": {
+									"source": [
+										"obj-4",
+										2
+									],
+									"destination": [
+										"obj-8",
+										0
+									]
+								}
+							},
+							{
+								"patchline": {
+									"source": [
+										"obj-11",
+										0
+									],
+									"destination": [
+										"obj-4",
+										0
+									]
+								}
+							},
+							{
+								"patchline": {
+									"source": [
+										"obj-13",
+										0
+									],
+									"destination": [
+										"obj-4",
+										0
+									]
+								}
+							},
+							{
+								"patchline": {
+									"source": [
+										"obj-15",
+										0
+									],
+									"destination": [
+										"obj-4",
+										0
+									]
+								}
+							},
+							{
+								"patchline": {
+									"source": [
+										"obj-18",
+										0
+									],
+									"destination": [
+										"obj-4",
+										0
+									]
+								}
+							},
+							{
+								"patchline": {
+									"source": [
+										"obj-20",
+										0
+									],
+									"destination": [
+										"obj-4",
+										0
+									]
+								}
+							},
+							{
+								"patchline": {
+									"source": [
+										"obj-22",
+										0
+									],
+									"destination": [
+										"obj-4",
+										0
+									]
+								}
+							},
+							{
+								"patchline": {
+									"source": [
+										"obj-24",
+										0
+									],
+									"destination": [
+										"obj-4",
+										0
+									]
+								}
+							},
+							{
+								"patchline": {
+									"source": [
+										"obj-26",
+										0
+									],
+									"destination": [
+										"obj-4",
+										0
+									]
+								}
+							}
+						],
+						"autosave": 0,
+						"showontab": 1
+					},
+					"id": "obj-6"
 				}
 			},
 			{
 				"box": {
-					"id": "obj-13",
-					"maxclass": "message",
-					"numinlets": 2,
-					"numoutlets": 1,
-					"outlettype": [
-						""
-					],
+					"maxclass": "newobj",
 					"patching_rect": [
-						9.0,
-						167.0,
-						40.0,
+						370.0,
+						100.0,
+						80.0,
 						22.0
 					],
-					"text": "eval x"
+					"text": "p sharing",
+					"numinlets": 0,
+					"numoutlets": 0,
+					"patcher": {
+						"fileversion": 1,
+						"appversion": {
+							"major": 9,
+							"minor": 2,
+							"revision": 1,
+							"architecture": "x64",
+							"modernui": 1
+						},
+						"classnamespace": "box",
+						"rect": [
+							0.0,
+							26.0,
+							720.0,
+							514.0
+						],
+						"gridsize": [
+							15.0,
+							15.0
+						],
+						"boxes": [
+							{
+								"box": {
+									"maxclass": "comment",
+									"patching_rect": [
+										10,
+										10,
+										300,
+										36.0
+									],
+									"text": "pktpy",
+									"numinlets": 1,
+									"numoutlets": 0,
+									"linecount": 1,
+									"fontface": 1,
+									"fontsize": 24.0,
+									"id": "obj-1"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "comment",
+									"patching_rect": [
+										10,
+										46,
+										600,
+										20.0
+									],
+									"text": "Run Python in Max with pocketpy, a small Python 3 interpreter",
+									"numinlets": 1,
+									"numoutlets": 0,
+									"linecount": 1,
+									"id": "obj-2"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "comment",
+									"patching_rect": [
+										10,
+										70,
+										680,
+										34.0
+									],
+									"text": "All pktpy objects share one Python __main__: a name set through one\nis visible to all. pktpy_ext and pktpy_repl share it too.",
+									"numinlets": 1,
+									"numoutlets": 0,
+									"linecount": 2,
+									"id": "obj-3"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "newobj",
+									"patching_rect": [
+										20,
+										220,
+										100.0,
+										22.0
+									],
+									"text": "pktpy @name a",
+									"numinlets": 1,
+									"numoutlets": 3,
+									"outlettype": [
+										"",
+										"bang",
+										"bang"
+									],
+									"id": "obj-4"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "newobj",
+									"patching_rect": [
+										360,
+										220,
+										100.0,
+										22.0
+									],
+									"text": "pktpy @name b",
+									"numinlets": 1,
+									"numoutlets": 3,
+									"outlettype": [
+										"",
+										"bang",
+										"bang"
+									],
+									"id": "obj-5"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "newobj",
+									"patching_rect": [
+										360,
+										260,
+										74.0,
+										22.0
+									],
+									"text": "prepend set",
+									"numinlets": 1,
+									"numoutlets": 1,
+									"outlettype": [
+										""
+									],
+									"id": "obj-6"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "message",
+									"patching_rect": [
+										360,
+										290,
+										300.0,
+										22.0
+									],
+									"text": "",
+									"numinlets": 2,
+									"numoutlets": 1,
+									"outlettype": [
+										""
+									],
+									"id": "obj-7"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "button",
+									"patching_rect": [
+										460,
+										260,
+										24.0,
+										24.0
+									],
+									"numinlets": 1,
+									"numoutlets": 1,
+									"outlettype": [
+										"bang"
+									],
+									"parameter_enable": 0,
+									"id": "obj-8"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "button",
+									"patching_rect": [
+										540,
+										260,
+										24.0,
+										24.0
+									],
+									"numinlets": 1,
+									"numoutlets": 1,
+									"outlettype": [
+										"bang"
+									],
+									"parameter_enable": 0,
+									"id": "obj-9"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "comment",
+									"patching_rect": [
+										486,
+										262,
+										50,
+										20.0
+									],
+									"text": "error",
+									"numinlets": 1,
+									"numoutlets": 0,
+									"linecount": 1,
+									"id": "obj-10"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "comment",
+									"patching_rect": [
+										566,
+										262,
+										60,
+										20.0
+									],
+									"text": "success",
+									"numinlets": 1,
+									"numoutlets": 0,
+									"linecount": 1,
+									"id": "obj-11"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "message",
+									"patching_rect": [
+										20,
+										130,
+										220.6,
+										22.0
+									],
+									"text": "exec \"shared = 'set through a'\"",
+									"numinlets": 2,
+									"numoutlets": 1,
+									"outlettype": [
+										""
+									],
+									"id": "obj-12"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "message",
+									"patching_rect": [
+										360,
+										130,
+										88.6,
+										22.0
+									],
+									"text": "eval shared",
+									"numinlets": 2,
+									"numoutlets": 1,
+									"outlettype": [
+										""
+									],
+									"id": "obj-13"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "attrui",
+									"patching_rect": [
+										20,
+										170,
+										160.0,
+										22.0
+									],
+									"attr": "debug",
+									"numinlets": 1,
+									"numoutlets": 1,
+									"outlettype": [
+										""
+									],
+									"parameter_enable": 0,
+									"id": "obj-14"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "comment",
+									"patching_rect": [
+										190,
+										170,
+										160,
+										20.0
+									],
+									"text": "post trace messages",
+									"numinlets": 1,
+									"numoutlets": 0,
+									"linecount": 1,
+									"id": "obj-15"
+								}
+							},
+							{
+								"box": {
+									"maxclass": "comment",
+									"patching_rect": [
+										10,
+										340,
+										700,
+										104.0
+									],
+									"text": "@name: a patch-wide name. pktpy_repl links to a pktpy by it (@pktpy a);\nthe first pktpy without @name is __main__.\n\nWith Overdrive, messages from the scheduler thread are deferred to the\nmain thread, so their results come out later.\n\npocketpy cannot be interrupted: a loop that never ends hangs Max.",
+									"numinlets": 1,
+									"numoutlets": 0,
+									"linecount": 7,
+									"id": "obj-16"
+								}
+							}
+						],
+						"lines": [
+							{
+								"patchline": {
+									"source": [
+										"obj-5",
+										0
+									],
+									"destination": [
+										"obj-6",
+										0
+									]
+								}
+							},
+							{
+								"patchline": {
+									"source": [
+										"obj-6",
+										0
+									],
+									"destination": [
+										"obj-7",
+										0
+									]
+								}
+							},
+							{
+								"patchline": {
+									"source": [
+										"obj-5",
+										1
+									],
+									"destination": [
+										"obj-8",
+										0
+									]
+								}
+							},
+							{
+								"patchline": {
+									"source": [
+										"obj-5",
+										2
+									],
+									"destination": [
+										"obj-9",
+										0
+									]
+								}
+							},
+							{
+								"patchline": {
+									"source": [
+										"obj-12",
+										0
+									],
+									"destination": [
+										"obj-4",
+										0
+									]
+								}
+							},
+							{
+								"patchline": {
+									"source": [
+										"obj-13",
+										0
+									],
+									"destination": [
+										"obj-5",
+										0
+									]
+								}
+							},
+							{
+								"patchline": {
+									"source": [
+										"obj-14",
+										0
+									],
+									"destination": [
+										"obj-4",
+										0
+									]
+								}
+							}
+						],
+						"autosave": 0,
+						"showontab": 1
+					},
+					"id": "obj-7"
 				}
 			},
 			{
 				"box": {
-					"id": "obj-12",
-					"maxclass": "message",
-					"numinlets": 2,
-					"numoutlets": 1,
-					"outlettype": [
-						""
-					],
+					"maxclass": "newobj",
 					"patching_rect": [
-						138.0,
-						279.0,
-						29.5,
-						22.0
-					],
-					"text": "set"
-				}
-			},
-			{
-				"box": {
-					"id": "obj-15",
-					"maxclass": "message",
-					"numinlets": 2,
-					"numoutlets": 1,
-					"outlettype": [
-						""
-					],
-					"patching_rect": [
-						18.0,
-						205.0,
-						67.0,
-						22.0
-					],
-					"text": "exec x=1.5"
-				}
-			},
-			{
-				"box": {
-					"id": "obj-11",
-					"maxclass": "message",
-					"numinlets": 2,
-					"numoutlets": 1,
-					"outlettype": [
-						""
-					],
-					"patching_rect": [
-						138.0,
-						312.0,
-						54.0,
-						22.0
-					]
-				}
-			},
-			{
-				"box": {
-					"bgcolor": [
-						0.0,
-						0.0,
-						0.0,
-						1.0
-					],
-					"id": "obj-45",
-					"maxclass": "button",
-					"numinlets": 1,
-					"numoutlets": 1,
-					"outlettype": [
-						"bang"
-					],
-					"outlinecolor": [
-						0.92549,
-						0.364706,
-						0.341176,
-						1.0
-					],
-					"parameter_enable": 0,
-					"patching_rect": [
-						216.5,
-						311.0,
-						24.0,
-						24.0
-					],
-					"presentation": 1,
-					"presentation_rect": [
-						224.5,
-						311.0,
-						24.0,
-						24.0
-					]
-				}
-			},
-			{
-				"box": {
-					"bgcolor": [
-						0.0,
-						0.0,
-						0.0,
-						1.0
-					],
-					"id": "obj-46",
-					"maxclass": "button",
-					"numinlets": 1,
-					"numoutlets": 1,
-					"outlettype": [
-						"bang"
-					],
-					"outlinecolor": [
-						0.0,
-						0.533333,
-						0.168627,
-						1.0
-					],
-					"parameter_enable": 0,
-					"patching_rect": [
-						260.0,
-						311.0,
-						24.0,
-						24.0
-					],
-					"presentation": 1,
-					"presentation_rect": [
-						194.5,
-						311.0,
-						24.0,
-						24.0
-					]
-				}
-			},
-			{
-				"box": {
-					"id": "obj-10",
-					"maxclass": "button",
-					"numinlets": 1,
-					"numoutlets": 1,
-					"outlettype": [
-						"bang"
-					],
-					"parameter_enable": 0,
-					"patching_rect": [
-						73.5,
-						52.0,
-						24.0,
-						24.0
-					]
-				}
-			},
-			{
-				"box": {
-					"id": "obj-4",
-					"maxclass": "message",
-					"numinlets": 2,
-					"numoutlets": 1,
-					"outlettype": [
-						""
-					],
-					"patching_rect": [
-						56.0,
-						167.0,
-						71.0,
-						22.0
-					],
-					"text": "name world"
-				}
-			},
-			{
-				"box": {
-					"attr": "name",
-					"id": "obj-2",
-					"maxclass": "attrui",
-					"numinlets": 1,
-					"numoutlets": 1,
-					"outlettype": [
-						""
-					],
-					"parameter_enable": 0,
-					"patching_rect": [
-						123.0,
-						53.0,
-						150.0,
-						22.0
-					]
-				}
-			},
-			{
-				"box": {
-					"id": "obj-8",
-					"maxclass": "message",
-					"numinlets": 2,
-					"numoutlets": 1,
-					"outlettype": [
-						""
-					],
-					"patching_rect": [
-						56.0,
-						97.0,
-						39.0,
-						22.0
-					],
-					"text": "name"
-				}
-			},
-			{
-				"box": {
-					"id": "obj-6",
-					"maxclass": "message",
-					"numinlets": 2,
-					"numoutlets": 1,
-					"outlettype": [
-						""
-					],
-					"patching_rect": [
-						56.0,
-						132.0,
-						71.0,
-						22.0
-					],
-					"text": "name hello"
-				}
-			},
-			{
-				"box": {
-					"format": 6,
-					"id": "obj-3",
-					"maxclass": "flonum",
-					"numinlets": 1,
-					"numoutlets": 2,
-					"outlettype": [
-						"",
-						"bang"
-					],
-					"parameter_enable": 0,
-					"patching_rect": [
-						173.0,
-						205.0,
+						460.0,
+						100.0,
 						50.0,
 						22.0
-					]
-				}
-			},
-			{
-				"box": {
-					"id": "obj-1",
-					"maxclass": "newobj",
-					"numinlets": 1,
-					"numoutlets": 3,
-					"outlettype": [
-						"",
-						"bang",
-						"bang"
 					],
-					"patching_rect": [
-						173.0,
-						261.0,
-						106.0,
-						22.0
-					],
-					"saved_object_attributes": {
-						"name": "bob"
+					"text": "p ?",
+					"numinlets": 0,
+					"numoutlets": 0,
+					"varname": "q_tab",
+					"patcher": {
+						"fileversion": 1,
+						"appversion": {
+							"major": 9,
+							"minor": 2,
+							"revision": 1,
+							"architecture": "x64",
+							"modernui": 1
+						},
+						"classnamespace": "box",
+						"rect": [
+							0.0,
+							26.0,
+							720.0,
+							514.0
+						],
+						"gridsize": [
+							15.0,
+							15.0
+						],
+						"boxes": [],
+						"lines": [],
+						"autosave": 0,
+						"showontab": 1
 					},
-					"text": "pktpy @name bob"
-				}
-			},
-			{
-				"box": {
-					"maxclass": "comment",
-					"patching_rect": [
-						580,
-						8,
-						300,
-						20.0
-					],
-					"text": "Reference",
-					"numinlets": 1,
-					"numoutlets": 0,
-					"linecount": 1,
-					"fontface": 1,
-					"fontsize": 16.0,
-					"id": "obj-100"
-				}
-			},
-			{
-				"box": {
-					"maxclass": "message",
-					"patching_rect": [
-						580,
-						40,
-						112.0,
-						22.0
-					],
-					"text": "read simple.py",
-					"numinlets": 2,
-					"numoutlets": 1,
-					"outlettype": [
-						""
-					],
-					"id": "obj-101"
-				}
-			},
-			{
-				"box": {
-					"maxclass": "comment",
-					"patching_rect": [
-						700,
-						40,
-						220,
-						20.0
-					],
-					"text": "read a .py file into the editor",
-					"numinlets": 1,
-					"numoutlets": 0,
-					"linecount": 1,
-					"id": "obj-102"
-				}
-			},
-			{
-				"box": {
-					"maxclass": "message",
-					"patching_rect": [
-						580,
-						70,
-						35.0,
-						22.0
-					],
-					"text": "run",
-					"numinlets": 2,
-					"numoutlets": 1,
-					"outlettype": [
-						""
-					],
-					"id": "obj-103"
-				}
-			},
-			{
-				"box": {
-					"maxclass": "comment",
-					"patching_rect": [
-						700,
-						70,
-						220,
-						20.0
-					],
-					"text": "run the editor's code",
-					"numinlets": 1,
-					"numoutlets": 0,
-					"linecount": 1,
-					"id": "obj-104"
-				}
-			},
-			{
-				"box": {
-					"maxclass": "message",
-					"patching_rect": [
-						580,
-						100,
-						112.0,
-						22.0
-					],
-					"text": "load simple.py",
-					"numinlets": 2,
-					"numoutlets": 1,
-					"outlettype": [
-						""
-					],
-					"id": "obj-105"
-				}
-			},
-			{
-				"box": {
-					"maxclass": "comment",
-					"patching_rect": [
-						700,
-						100,
-						220,
-						20.0
-					],
-					"text": "read, then execfile",
-					"numinlets": 1,
-					"numoutlets": 0,
-					"linecount": 1,
-					"id": "obj-106"
-				}
-			},
-			{
-				"box": {
-					"maxclass": "attrui",
-					"patching_rect": [
-						580,
-						130,
-						150.0,
-						22.0
-					],
-					"numinlets": 1,
-					"numoutlets": 1,
-					"outlettype": [
-						""
-					],
-					"parameter_enable": 0,
-					"attr": "debug",
-					"id": "obj-107"
-				}
-			},
-			{
-				"box": {
-					"maxclass": "comment",
-					"patching_rect": [
-						740,
-						130,
-						200,
-						20.0
-					],
-					"text": "post trace messages",
-					"numinlets": 1,
-					"numoutlets": 0,
-					"linecount": 1,
-					"id": "obj-108"
-				}
-			},
-			{
-				"box": {
-					"maxclass": "comment",
-					"patching_rect": [
-						580,
-						170,
-						360,
-						216.0
-					],
-					"text": "Outlets, left to right:\n  eval result: int, float, symbol, or a list\n  bang on error (traceback in the Max console)\n  bang on success\n\nexec runs statements; only a bang comes out.\nEscape commas in code with a backslash: Max\nsplits a message at an unescaped comma.\n\nAll pktpy, pktpy_ext and pktpy_repl objects share\none Python __main__.\n\nDouble-click to open an editor; closing it runs the code.\n\nSee also: pktpy_code, pktpy_repl, pktpy_ext",
-					"numinlets": 1,
-					"numoutlets": 0,
-					"linecount": 15,
-					"id": "obj-109"
+					"id": "obj-8"
 				}
 			}
 		],
-		"lines": [
+		"lines": [],
+		"autosave": 0,
+		"showrootpatcherontab": 0,
+		"showontab": 0,
+		"dependency_cache": [
 			{
-				"patchline": {
-					"destination": [
-						"obj-11",
-						1
-					],
-					"source": [
-						"obj-1",
-						0
-					]
-				}
+				"name": "pktpy.mxo",
+				"type": "iLaX"
 			},
 			{
-				"patchline": {
-					"destination": [
-						"obj-45",
-						0
-					],
-					"source": [
-						"obj-1",
-						1
-					]
-				}
-			},
-			{
-				"patchline": {
-					"destination": [
-						"obj-46",
-						0
-					],
-					"source": [
-						"obj-1",
-						2
-					]
-				}
-			},
-			{
-				"patchline": {
-					"destination": [
-						"obj-1",
-						0
-					],
-					"source": [
-						"obj-10",
-						0
-					]
-				}
-			},
-			{
-				"patchline": {
-					"destination": [
-						"obj-11",
-						0
-					],
-					"source": [
-						"obj-12",
-						0
-					]
-				}
-			},
-			{
-				"patchline": {
-					"destination": [
-						"obj-1",
-						0
-					],
-					"source": [
-						"obj-13",
-						0
-					]
-				}
-			},
-			{
-				"patchline": {
-					"destination": [
-						"obj-1",
-						0
-					],
-					"source": [
-						"obj-14",
-						0
-					]
-				}
-			},
-			{
-				"patchline": {
-					"destination": [
-						"obj-1",
-						0
-					],
-					"source": [
-						"obj-15",
-						0
-					]
-				}
-			},
-			{
-				"patchline": {
-					"destination": [
-						"obj-1",
-						0
-					],
-					"source": [
-						"obj-16",
-						0
-					]
-				}
-			},
-			{
-				"patchline": {
-					"destination": [
-						"obj-1",
-						0
-					],
-					"source": [
-						"obj-17",
-						0
-					]
-				}
-			},
-			{
-				"patchline": {
-					"destination": [
-						"obj-1",
-						0
-					],
-					"source": [
-						"obj-18",
-						0
-					]
-				}
-			},
-			{
-				"patchline": {
-					"destination": [
-						"obj-1",
-						0
-					],
-					"source": [
-						"obj-19",
-						0
-					]
-				}
-			},
-			{
-				"patchline": {
-					"destination": [
-						"obj-1",
-						0
-					],
-					"source": [
-						"obj-2",
-						0
-					]
-				}
-			},
-			{
-				"patchline": {
-					"destination": [
-						"obj-1",
-						0
-					],
-					"source": [
-						"obj-20",
-						0
-					]
-				}
-			},
-			{
-				"patchline": {
-					"destination": [
-						"obj-1",
-						0
-					],
-					"source": [
-						"obj-21",
-						0
-					]
-				}
-			},
-			{
-				"patchline": {
-					"destination": [
-						"obj-1",
-						0
-					],
-					"source": [
-						"obj-22",
-						0
-					]
-				}
-			},
-			{
-				"patchline": {
-					"destination": [
-						"obj-1",
-						0
-					],
-					"source": [
-						"obj-23",
-						0
-					]
-				}
-			},
-			{
-				"patchline": {
-					"destination": [
-						"obj-1",
-						0
-					],
-					"source": [
-						"obj-24",
-						0
-					]
-				}
-			},
-			{
-				"patchline": {
-					"destination": [
-						"obj-1",
-						0
-					],
-					"source": [
-						"obj-26",
-						0
-					]
-				}
-			},
-			{
-				"patchline": {
-					"destination": [
-						"obj-1",
-						0
-					],
-					"source": [
-						"obj-27",
-						0
-					]
-				}
-			},
-			{
-				"patchline": {
-					"destination": [
-						"obj-1",
-						0
-					],
-					"source": [
-						"obj-28",
-						0
-					]
-				}
-			},
-			{
-				"patchline": {
-					"destination": [
-						"obj-1",
-						0
-					],
-					"source": [
-						"obj-29",
-						0
-					]
-				}
-			},
-			{
-				"patchline": {
-					"destination": [
-						"obj-1",
-						0
-					],
-					"source": [
-						"obj-3",
-						0
-					]
-				}
-			},
-			{
-				"patchline": {
-					"destination": [
-						"obj-1",
-						0
-					],
-					"source": [
-						"obj-30",
-						0
-					]
-				}
-			},
-			{
-				"patchline": {
-					"destination": [
-						"obj-1",
-						0
-					],
-					"source": [
-						"obj-31",
-						0
-					]
-				}
-			},
-			{
-				"patchline": {
-					"destination": [
-						"obj-1",
-						0
-					],
-					"source": [
-						"obj-32",
-						0
-					]
-				}
-			},
-			{
-				"patchline": {
-					"destination": [
-						"obj-1",
-						0
-					],
-					"source": [
-						"obj-33",
-						0
-					]
-				}
-			},
-			{
-				"patchline": {
-					"destination": [
-						"obj-1",
-						0
-					],
-					"source": [
-						"obj-35",
-						0
-					]
-				}
-			},
-			{
-				"patchline": {
-					"destination": [
-						"obj-1",
-						0
-					],
-					"source": [
-						"obj-36",
-						0
-					]
-				}
-			},
-			{
-				"patchline": {
-					"destination": [
-						"obj-1",
-						0
-					],
-					"source": [
-						"obj-37",
-						0
-					]
-				}
-			},
-			{
-				"patchline": {
-					"destination": [
-						"obj-1",
-						0
-					],
-					"source": [
-						"obj-4",
-						0
-					]
-				}
-			},
-			{
-				"patchline": {
-					"destination": [
-						"obj-1",
-						0
-					],
-					"source": [
-						"obj-6",
-						0
-					]
-				}
-			},
-			{
-				"patchline": {
-					"destination": [
-						"obj-1",
-						0
-					],
-					"source": [
-						"obj-8",
-						0
-					]
-				}
-			},
-			{
-				"patchline": {
-					"destination": [
-						"obj-1",
-						0
-					],
-					"source": [
-						"obj-9",
-						0
-					]
-				}
-			},
-			{
-				"patchline": {
-					"source": [
-						"obj-101",
-						0
-					],
-					"destination": [
-						"obj-1",
-						0
-					]
-				}
-			},
-			{
-				"patchline": {
-					"source": [
-						"obj-103",
-						0
-					],
-					"destination": [
-						"obj-1",
-						0
-					]
-				}
-			},
-			{
-				"patchline": {
-					"source": [
-						"obj-105",
-						0
-					],
-					"destination": [
-						"obj-1",
-						0
-					]
-				}
-			},
-			{
-				"patchline": {
-					"source": [
-						"obj-107",
-						0
-					],
-					"destination": [
-						"obj-1",
-						0
-					]
-				}
+				"name": "pktpy_code.mxo",
+				"type": "iLaX"
 			}
-		],
-		"autosave": 0
+		]
 	}
 }

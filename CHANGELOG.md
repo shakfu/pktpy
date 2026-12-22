@@ -38,7 +38,7 @@
 
 - Reference pages for all four externals in `docs/refpages/pktpy/`.
 
-- Help: `pktpy_ext.maxhelp` rewritten to show every message, both outlets, `load` and the script structure. `pktpy.maxhelp` gains `read`, `run`, `load`, `@debug` and notes on the outlets.
+- Help: `pktpy_ext.maxhelp` rewritten to show every message, both outlets, `load` and the script structure. `pktpy.maxhelp` rewritten as tabs: basic (`eval`, `exec`, `import`, outlets), values (what `eval` outputs per Python type), files (`execfile`, `read`, `run`, `load`, a `pktpy_code` box), api (`api.post`, `api.Clock`) and sharing (`@name`, `@debug`, the shared `__main__`). The old test messages for the demo `api.Person` type are gone. `examples/pktpy/hello.py` serves the files tab and ships in the package.
 
 - Regression patches in `patchers/tests/`: two instances, Overdrive, `api.Clock`, and a Clock free-versus-tick stress test.
 
