@@ -1,5 +1,7 @@
 # SysThread and SysMutex API Wrappers
 
+> `SysThread.start()` raises `RuntimeError`. pocketpy's VM pointer is thread-local and set only on Max's main thread, so Python cannot run on a new thread. Use `api.Clock` or `api.Qelem` to schedule work. The examples below no longer run.
+
 ## Overview
 
 The SysThread and SysMutex wrappers provide Python access to Max's thread management API. These allow background thread execution and thread synchronization via mutexes.

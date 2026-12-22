@@ -40,8 +40,8 @@ static bool Outlet__init__(int argc, py_Ref argv) {
 }
 
 // Outlet.__del__
-static void Outlet__del__(py_Ref self) {
-    OutletObject* outlet_obj = (OutletObject*)py_touserdata(self);
+static void Outlet__del__(void* ud) {
+    OutletObject* outlet_obj = (OutletObject*)ud;
     // Note: Outlets are typically freed by Max when object is freed
     // We don't manually free them
     outlet_obj->outlet = NULL;

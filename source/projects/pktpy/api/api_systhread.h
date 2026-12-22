@@ -2,7 +2,7 @@
 // Systhread wrapper for pktpy API
 //
 // Thread management for Max/MSP
-// WARNING: Use with caution - improper thread management can crash Max
+// SysThread.start() raises: Python runs only on the main thread (see SysThread_start).
 
 #ifndef API_SYSTHREAD_H
 #define API_SYSTHREAD_H
@@ -28,43 +28,6 @@ typedef struct {
     t_systhread_mutex mutex;
     bool is_locked;
 } SysMutexObject;
-
-// ----------------------------------------------------------------------------
-// Thread callback wrapper
-
-static void* systhread_callback_wrapper(void* arg) {
-    SysThreadObject* obj = (SysThreadObject*)arg;
-
-    if (obj == NULL || obj->callback == NULL) {
-        return NULL;
-    }
-
-    // Call Python callback
-    py_push(obj->callback);
-    py_pushnil();  // self (no self for module function)
-
-    // Push user data if available
-    if (obj->user_data != NULL) {
-        py_push(obj->user_data);
-        bool ok = py_vectorcall(1, 0);
-        if (!ok) {
-            py_printexc();
-        }
-    } else {
-        bool ok = py_vectorcall(0, 0);
-        if (!ok) {
-            py_printexc();
-        }
-    }
-
-    // Get return value if it's an integer
-    if (py_isint(py_retval())) {
-        obj->result = (unsigned int)py_toint(py_retval());
-    }
-
-    obj->is_running = false;
-    return NULL;
-}
 
 // ----------------------------------------------------------------------------
 // SysThread destructor
@@ -143,36 +106,12 @@ static bool SysThread__repr__(int argc, py_Ref argv) {
 // ----------------------------------------------------------------------------
 // SysThread methods
 
-// Start the thread
+// Start the thread: refused. pocketpy's VM pointer is thread-local and set
+// only on Max's main thread, so Python cannot run on a new thread.
 static bool SysThread_start(int argc, py_Ref argv) {
     PY_CHECK_ARGC(1);
-    SysThreadObject* self = py_touserdata(py_arg(0));
-
-    if (self->is_running) {
-        return ValueError("SysThread: thread is already running");
-    }
-
-    if (self->callback == NULL) {
-        return ValueError("SysThread: no callback function set");
-    }
-
-    // Create and start thread
-    t_max_err err = systhread_create(
-        (method)systhread_callback_wrapper,
-        self,
-        0,  // stacksize (0 = default)
-        0,  // priority (0 = default)
-        0,  // flags
-        &self->thread
-    );
-
-    if (err != MAX_ERR_NONE) {
-        return ValueError("Failed to create thread");
-    }
-
-    self->is_running = true;
-    py_newnone(py_retval());
-    return true;
+    return RuntimeError("SysThread.start: pocketpy runs only on Max's main thread; "
+                        "use api.Clock or api.Qelem to schedule work");
 }
 
 // Join the thread (wait for completion)

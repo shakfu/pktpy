@@ -52,6 +52,37 @@ struct t_pktpy {
 // ----------------------------------------------------------------------------
 // external methods
 
+// pocketpy's VM pointer is thread-local and set only on the main thread, so a
+// message from another thread (the scheduler, with Overdrive on) is re-sent
+// from the main thread. Returns true when the message was deferred.
+static void pktpy_resend(t_pktpy* x, t_symbol* s, short argc, t_atom* argv)
+{
+    typedmess((t_object*)x, s, argc, argv);
+}
+
+static bool pktpy_defer_off_main(t_pktpy* x, t_symbol* s, long argc, t_atom* argv)
+{
+    if (systhread_ismainthread()) {
+        return false;
+    }
+    defer_low(x, (method)pktpy_resend, s, (short)argc, argv);
+    return true;
+}
+
+// pocketpy's builtin exit() calls C exit(), which would quit Max.
+static bool pktpy_exit(int argc, py_Ref argv)
+{
+    if (argc > 1) {
+        return TypeError("exit() takes at most 1 argument");
+    }
+    int code = 0;
+    if (argc == 1) {
+        PY_CHECK_ARG_TYPE(0, tp_int);
+        code = (int)py_toint(py_arg(0));
+    }
+    return py_exception(tp_SystemExit, "%d", code);
+}
+
 // Register x under its name, replacing an earlier registration.
 static void pktpy_register(t_pktpy* x)
 {
@@ -95,6 +126,9 @@ void pktpy_init(t_pktpy* x)
 
     // bind native module 'api'
     api_module_initialize();
+
+    // replace builtins.exit: SystemExit instead of quitting Max
+    py_bindfunc(py_getmodule("builtins"), "exit", pktpy_exit);
 }
 
 void ext_main(void* r)
@@ -628,6 +662,11 @@ error:
  */
 t_max_err pktpy_import(t_pktpy* x, t_symbol* s)
 {
+    t_atom arg;
+    atom_setsym(&arg, s);
+    if (pktpy_defer_off_main(x, gensym("import"), 1, &arg)) {
+        return MAX_ERR_NONE;
+    }
 
     if (s != gensym("")) {
         int result = py_import(s->s_name);
@@ -666,6 +705,9 @@ error:
  */
 t_max_err pktpy_exec(t_pktpy* x, t_symbol* s, long argc, t_atom* argv)
 {
+    if (pktpy_defer_off_main(x, s, argc, argv)) {
+        return MAX_ERR_NONE;
+    }
     const char* py_argv = NULL;
 
     py_argv = atom_getsym(argv)->s_name;
@@ -698,6 +740,9 @@ error:
  */
 t_max_err pktpy_eval(t_pktpy* x, t_symbol* s, long argc, t_atom* argv)
 {
+    if (pktpy_defer_off_main(x, s, argc, argv)) {
+        return MAX_ERR_NONE;
+    }
     char* py_argv = atom_getsym(argv)->s_name;
     object_post((t_object*)x, "%s %s", s->s_name, py_argv);
 
@@ -758,6 +803,9 @@ void pktpy_doread(t_pktpy* x, t_symbol* s, long argc, t_atom* argv)
  */
 void pktpy_run(t_pktpy* x)
 {
+    if (pktpy_defer_off_main(x, gensym("run"), 0, NULL)) {
+        return;
+    }
     if ((*(x->p_code) != NULL) && (*(x->p_code)[0] == '\0'))
         // is empty string
         goto error;
@@ -800,6 +848,11 @@ void pktpy_load(t_pktpy* x, t_symbol* s)
  */
 t_max_err pktpy_execfile(t_pktpy* x, t_symbol* s)
 {
+    t_atom arg;
+    atom_setsym(&arg, s);
+    if (pktpy_defer_off_main(x, gensym("execfile"), 1, &arg)) {
+        return MAX_ERR_NONE;
+    }
     t_max_err err;
     t_filehandle fh = NULL;
     t_handle p_code = sysmem_newhandle(0);
@@ -947,6 +1000,9 @@ void pktpy_float(t_pktpy *x, double f)
  * @param x pointer to object struct.
  */
 void pktpy_bang(t_pktpy* x) {
+    if (pktpy_defer_off_main(x, gensym("bang"), 0, NULL)) {
+        return;
+    }
     t_max_err result = demo();
 
     outlet_bang(x->p_outlet_left);
