@@ -19,6 +19,8 @@ static bool Linklist__new__(int argc, py_Ref argv) {
     py_Type cls = py_totype(argv);
     LinklistObject* wrapper = py_newobject(py_retval(), cls, 0, sizeof(LinklistObject));
     wrapper->linklist = linklist_new();
+    // By default a linklist frees its items; these belong to Max or to other wrappers.
+    linklist_flags(wrapper->linklist, OBJ_FLAG_DATA);
     wrapper->owns_linklist = true;
     return true;
 }
@@ -143,7 +145,7 @@ static bool Linklist_append(int argc, py_Ref argv) {
     void* item = NULL;
 
     // Accept Object wrapper or raw pointer
-    if (g_object_type >= 0 && py_checktype(py_arg(1), g_object_type)) {
+    if (py_istype(py_arg(1), g_object_type)) {
         MaxObject* obj_wrapper = py_touserdata(py_arg(1));
         item = obj_wrapper->obj;
     } else if (py_isint(py_arg(1))) {
@@ -170,7 +172,7 @@ static bool Linklist_insertindex(int argc, py_Ref argv) {
     void* item = NULL;
 
     // Accept Object wrapper or raw pointer
-    if (g_object_type >= 0 && py_checktype(py_arg(1), g_object_type)) {
+    if (py_istype(py_arg(1), g_object_type)) {
         MaxObject* obj_wrapper = py_touserdata(py_arg(1));
         item = obj_wrapper->obj;
     } else if (py_isint(py_arg(1))) {

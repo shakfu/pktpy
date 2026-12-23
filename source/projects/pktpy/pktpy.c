@@ -54,6 +54,17 @@ struct t_pktpy {
 };
 
 
+// For api.External: outlet i, 0 is the left. NULL if x is not a pktpy.
+static void* pktpy_outlet(void* p, int i)
+{
+    if (object_classname(p) != gensym("pktpy")) {
+        return NULL;
+    }
+    t_pktpy* x = (t_pktpy*)p;
+    void* outlets[] = {x->p_outlet_left, x->p_outlet_middle, x->p_outlet_right};
+    return i >= 0 && i < 3 ? outlets[i] : NULL;
+}
+
 // ----------------------------------------------------------------------------
 // external methods
 
@@ -72,20 +83,6 @@ static bool pktpy_defer_off_main(t_pktpy* x, t_symbol* s, long argc, t_atom* arg
     }
     defer_low(x, (method)pktpy_resend, s, (short)argc, argv);
     return true;
-}
-
-// pocketpy's builtin exit() calls C exit(), which would quit Max.
-static bool pktpy_exit(int argc, py_Ref argv)
-{
-    if (argc > 1) {
-        return TypeError("exit() takes at most 1 argument");
-    }
-    int code = 0;
-    if (argc == 1) {
-        PY_CHECK_ARG_TYPE(0, tp_int);
-        code = (int)py_toint(py_arg(0));
-    }
-    return py_exception(tp_SystemExit, "%d", code);
 }
 
 // Register x under its name, replacing an earlier registration.
@@ -130,10 +127,17 @@ void pktpy_init(t_pktpy* x)
     py_setglobal(py_name("add"), r0);
 
     // bind native module 'api'
-    api_module_initialize();
+    g_pktpy_outlet = pktpy_outlet;
+    api_module_initialize("pktpy");
+}
 
-    // replace builtins.exit: SystemExit instead of quitting Max
-    py_bindfunc(py_getmodule("builtins"), "exit", pktpy_exit);
+// repl.c does not include the api, so set api.this() here.
+static void* pktpy_repl_run_this(t_pktpy* x, const char* code, py_repl_sink* sink)
+{
+    void* prev = api_set_this(x);
+    void* result = pktpy_repl_run((t_object*)x, code, sink);
+    api_set_this(prev);
+    return result;
 }
 
 static void pktpy_assist(t_pktpy* x, void* b, long m, long a, char* s)
@@ -169,10 +173,11 @@ void ext_main(void* r)
     class_addmethod(c, (method)pktpy_run,        "run",        A_NOTHING, 0);
     class_addmethod(c, (method)pktpy_okclose,    "okclose",    A_CANT,    0);
     class_addmethod(c, (method)pktpy_assist,     "assist",     A_CANT,    0);
+    class_addmethod(c, (method)buffers_notify,   "notify",     A_CANT,    0);
 
     // pktpy_repl interface: py_repl_abi.h
     class_addmethod(c, (method)pktpy_repl_abi,       "repl_abi",       A_CANT, 0);
-    class_addmethod(c, (method)pktpy_repl_run,       "repl_run",       A_CANT, 0);
+    class_addmethod(c, (method)pktpy_repl_run_this,  "repl_run",       A_CANT, 0);
     class_addmethod(c, (method)pktpy_repl_complete,  "repl_complete",  A_CANT, 0);
     class_addmethod(c, (method)pktpy_repl_names,     "repl_names",     A_CANT, 0);
     class_addmethod(c, (method)pktpy_repl_interrupt, "repl_interrupt", A_CANT, 0);
@@ -236,6 +241,7 @@ void* pktpy_new(t_symbol* s, long argc, t_atom* argv)
 }
 
 void pktpy_free(t_pktpy* x) {
+    buffers_release(x);
     if (x->registered) {
         object_unregister(x);
     }
@@ -244,6 +250,8 @@ void pktpy_free(t_pktpy* x) {
 
 /**
  * @brief Generic handler to output arbitrarily-typed pocketpy object as max object
+ *
+ * Outputs the value only; the caller bangs the success or error outlet.
  *
  * @param x pointer to object struct
  * @param retval pocketpy return value
@@ -313,7 +321,6 @@ t_max_err pktpy_handle_float_output(t_pktpy* x, py_GlobalRef pfloat)
     if (py_checkfloat(pfloat)) {
         double float_result = py_tofloat(pfloat);
         outlet_float(x->p_outlet_left, float_result);
-        pktpy_bang_success(x);
     }
     return MAX_ERR_NONE;
 
@@ -339,7 +346,6 @@ t_max_err pktpy_handle_long_output(t_pktpy* x, py_GlobalRef plong)
     if (py_checkint(plong)) {
         t_atom_long long_result = py_toint(plong);
         outlet_int(x->p_outlet_left, long_result);
-        pktpy_bang_success(x);
     }
 
     return MAX_ERR_NONE;
@@ -369,7 +375,6 @@ t_max_err pktpy_handle_string_output(t_pktpy* x, py_GlobalRef pstring)
             goto error;
         }
         outlet_anything(x->p_outlet_left, gensym(unicode_result), 0, NIL);
-        pktpy_bang_success(x);
     }
 
     return MAX_ERR_NONE;
@@ -400,7 +405,6 @@ t_max_err pktpy_handle_bool_output(t_pktpy* x, py_GlobalRef pbool)
         } else {
             outlet_int(x->p_outlet_left, 0);
         }
-        pktpy_bang_success(x);
     }
 
     return MAX_ERR_NONE;
@@ -440,7 +444,6 @@ static t_max_err pktpy_handle_seq_output(t_pktpy* x, py_GlobalRef seq)
     if (atoms != atoms_static) {
         atom_dynamic_end(atoms_static, atoms);
     }
-    pktpy_bang_success(x);
     return MAX_ERR_NONE;
 }
 
@@ -510,6 +513,15 @@ static void pktpy_report_exc(py_StackRef p0)
     py_clearexc(p0);
 }
 
+// Run code in __main__, with x as api.this().
+static bool pktpy_run_code(t_pktpy* x, const char* code, enum py_CompileMode mode)
+{
+    void* prev = api_set_this(x);
+    bool ok = py_exec(code, "<string>", mode, NULL);
+    api_set_this(prev);
+    return ok;
+}
+
 // The code argument of exec and eval: one symbol. NULL, after posting why, if
 // there is none; quote code that has spaces, so Max keeps it one symbol.
 static const char* pktpy_code_arg(t_pktpy* x, t_symbol* s, long argc, t_atom* argv)
@@ -543,7 +555,9 @@ t_max_err pktpy_import(t_pktpy* x, t_symbol* s)
 
     py_StackRef p0 = py_peek(0);
     if (s != gensym("")) {
+        void* prev = api_set_this(x);
         int result = py_import(s->s_name);
+        api_set_this(prev);
         if (result == -1) {
             object_error((t_object*)x, "error importing '%s'", s->s_name);
             goto error;
@@ -589,7 +603,7 @@ t_max_err pktpy_exec(t_pktpy* x, t_symbol* s, long argc, t_atom* argv)
         goto error;
     }
 
-    bool ok = py_exec(py_argv, "<string>", EXEC_MODE, NULL);
+    bool ok = pktpy_run_code(x, py_argv, EXEC_MODE);
     if(!ok) goto error;
 
     pktpy_bang_success(x);
@@ -625,7 +639,7 @@ t_max_err pktpy_eval(t_pktpy* x, t_symbol* s, long argc, t_atom* argv)
     }
     PKTPY_DEBUG(x, "%s %s", s->s_name, py_argv);
 
-    bool ok = py_eval(py_argv, NULL);
+    bool ok = pktpy_run_code(x, py_argv, EVAL_MODE);
 
     if (ok) {
         // Success means no exception. Only a failed conversion is an error.
@@ -693,7 +707,7 @@ void pktpy_run(t_pktpy* x)
         // is empty string
         goto error;
 
-    bool ok = py_exec(*x->p_code, "<string>", EXEC_MODE, NULL);
+    bool ok = pktpy_run_code(x, *x->p_code, EXEC_MODE);
     if(!ok) {
         goto error;
     }
@@ -772,7 +786,7 @@ t_max_err pktpy_execfile(t_pktpy* x, t_symbol* s)
         goto error;
     }
 
-    bool ok = py_exec(*p_code, "<string>", EXEC_MODE, NULL);
+    bool ok = pktpy_run_code(x, *p_code, EXEC_MODE);
     if(!ok) goto error;
 
     sysmem_freehandle(p_code);
@@ -862,7 +876,7 @@ t_max_err pktpy_edsave(t_pktpy* x, char** text, long size)
         PKTPY_DEBUG(x, "run-on-save activated");
         py_StackRef p0 = py_peek(0);
 
-        bool ok = py_exec(*text, "<string>", EXEC_MODE, NULL);
+        bool ok = pktpy_run_code(x, *text, EXEC_MODE);
         if(!ok) {
             pktpy_report_exc(p0);
             goto error;

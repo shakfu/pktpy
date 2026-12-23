@@ -14,6 +14,10 @@ struct t_pktpy;
 // ----------------------------------------------------------------------------
 // External wrapper
 
+// Outlet i (0 is the left) of a pktpy object, or NULL if x is not one. Set by
+// pktpy.c, which has the struct; NULL in pktpy_ext.
+static void* (*g_pktpy_outlet)(void* x, int i) = NULL;
+
 typedef struct {
     struct t_pktpy* external;  // Pointer to the pktpy external instance
 } ExternalObject;
@@ -114,9 +118,11 @@ static bool External_get_outlet_middle(int argc, py_Ref argv) {
         return ValueError("External: external is NULL");
     }
 
-    // Cast to access p_outlet_middle
-    // Note: This requires including the full t_pktpy definition
-    py_newint(py_retval(), (py_i64)self->external);
+    void* outlet = g_pktpy_outlet ? g_pktpy_outlet(self->external, 1) : NULL;
+    if (outlet == NULL) {
+        return RuntimeError("External: not a pktpy object");
+    }
+    py_newint(py_retval(), (py_i64)outlet);
     return true;
 }
 
@@ -129,7 +135,11 @@ static bool External_get_outlet_right(int argc, py_Ref argv) {
         return ValueError("External: external is NULL");
     }
 
-    py_newint(py_retval(), (py_i64)self->external);
+    void* outlet = g_pktpy_outlet ? g_pktpy_outlet(self->external, 2) : NULL;
+    if (outlet == NULL) {
+        return RuntimeError("External: not a pktpy object");
+    }
+    py_newint(py_retval(), (py_i64)outlet);
     return true;
 }
 
@@ -170,6 +180,27 @@ static bool External_get_patcher(int argc, py_Ref argv) {
     return true;
 }
 
+// Get the external's box, or None if it has none
+static bool External_get_box(int argc, py_Ref argv) {
+    PY_CHECK_ARGC(1);
+    ExternalObject* self = py_touserdata(py_arg(0));
+
+    if (self->external == NULL) {
+        return ValueError("External: external is NULL");
+    }
+
+    t_object* box = NULL;
+    object_obex_lookup(self->external, gensym("#B"), &box);
+    if (box == NULL) {
+        py_newnone(py_retval());
+        return true;
+    }
+    BoxObject* wrapper = py_newobject(py_retval(), g_box_type, 0, sizeof(BoxObject));
+    wrapper->box = box;
+    wrapper->owns_box = false;
+    return true;
+}
+
 // Get external name
 static bool External_get_name(int argc, py_Ref argv) {
     PY_CHECK_ARGC(1);
@@ -179,9 +210,12 @@ static bool External_get_name(int argc, py_Ref argv) {
         return ValueError("External: external is NULL");
     }
 
-    // Access name field from t_pktpy struct
-    // Note: This requires the full struct definition
-    py_newstr(py_retval(), "pktpy");  // For now, return static name
+    // @name if the object has one, else its class name
+    t_symbol* name = object_attr_getsym(self->external, gensym("name"));
+    if (name == NULL || name->s_name[0] == '\0') {
+        name = object_classname(self->external);
+    }
+    py_newstr(py_retval(), name ? name->s_name : "");
     return true;
 }
 
@@ -191,7 +225,7 @@ static bool External_post(int argc, py_Ref argv) {
     PY_CHECK_ARG_TYPE(1, tp_str);
 
     const char* msg = py_tostr(py_arg(1));
-    post(msg);
+    post("%s", msg);
 
     py_newnone(py_retval());
     return true;
@@ -250,6 +284,32 @@ static bool External_out(int argc, py_Ref argv) {
     }
 
     py_newnone(py_retval());
+    return true;
+}
+
+// ----------------------------------------------------------------------------
+// api.this()
+
+// The object whose message is running Python; NULL outside one, as in a Clock
+// callback.
+static void* g_this = NULL;
+
+// Set the current object and return the previous one. Restore it after the
+// call: output can re-enter Python through another object.
+static inline void* api_set_this(void* x) {
+    void* prev = g_this;
+    g_this = x;
+    return prev;
+}
+
+// this() -> External
+static bool api_this(int argc, py_Ref argv) {
+    PY_CHECK_ARGC(0);
+    if (g_this == NULL) {
+        return RuntimeError("this(): no object is running; in a callback, use one saved earlier");
+    }
+    ExternalObject* obj = py_newobject(py_retval(), g_pyexternal_type, 0, sizeof(ExternalObject));
+    obj->external = g_this;
     return true;
 }
 

@@ -13,8 +13,8 @@
 
 typedef struct {
     t_qelem* qelem;
-    py_Ref callback;    // Python callback function
-    py_Ref user_data;   // Optional user data
+    py_TValue self;     // the Python object; slot 0: callback, slot 1: user data
+    bool has_user_data;
     bool is_set;
 } QelemObject;
 
@@ -22,30 +22,20 @@ typedef struct {
 // Callback function
 
 static void qelem_callback_wrapper(QelemObject* obj) {
-    if (obj == NULL || obj->callback == NULL) {
-        return;
-    }
-
-    // Call Python callback
-    py_push(obj->callback);
-    py_pushnil();  // self (no self for module function)
-
-    // Push user data if available
-    if (obj->user_data != NULL) {
-        py_push(obj->user_data);
-        bool ok = py_vectorcall(1, 0);
-        if (!ok) {
-            py_printexc();
-        }
-    } else {
-        bool ok = py_vectorcall(0, 0);
-        if (!ok) {
-            py_printexc();
-        }
-    }
-
-    // Clear the set flag after execution
+    // Cleared first: the callback may set() the qelem again.
     obj->is_set = false;
+
+    py_StackRef p0 = py_peek(0);
+    int argc = obj->has_user_data ? 1 : 0;
+    py_push(py_getslot(&obj->self, 0));
+    py_pushnil();
+    if (argc) {
+        py_push(py_getslot(&obj->self, 1));
+    }
+    if (!py_vectorcall((uint16_t)argc, 0)) {
+        py_printexc();
+        py_clearexc(p0);
+    }
 }
 
 // ----------------------------------------------------------------------------
@@ -66,10 +56,9 @@ static void Qelem__del__(void* self) {
 
 static bool Qelem__new__(int argc, py_Ref argv) {
     py_Type cls = py_totype(argv);
-    QelemObject* obj = py_newobject(py_retval(), cls, 0, sizeof(QelemObject));
+    QelemObject* obj = py_newobject(py_retval(), cls, 2, sizeof(QelemObject));
     obj->qelem = NULL;
-    obj->callback = NULL;
-    obj->user_data = NULL;
+    obj->has_user_data = false;
     obj->is_set = false;
     return true;
 }
@@ -77,8 +66,11 @@ static bool Qelem__new__(int argc, py_Ref argv) {
 static bool Qelem__init__(int argc, py_Ref argv) {
     QelemObject* self = py_touserdata(py_arg(0));
 
-    if (argc < 2) {
-        return TypeError("Qelem() requires at least 1 argument (callback), got %d", argc - 1);
+    if (argc < 2 || argc > 3) {
+        return TypeError("Qelem() takes 1 or 2 arguments (callback, user_data), got %d", argc - 1);
+    }
+    if (self->qelem) {
+        return RuntimeError("Qelem: already initialized");
     }
 
     // First argument is the callback function
@@ -87,25 +79,17 @@ static bool Qelem__init__(int argc, py_Ref argv) {
         return TypeError("Qelem(): callback must be callable");
     }
 
-    // Optional second argument is user data
-    py_Ref user_data = NULL;
-    if (argc >= 3) {
-        user_data = py_arg(2);
-    }
-
     // Create qelem
     self->qelem = qelem_new(self, (method)qelem_callback_wrapper);
     if (self->qelem == NULL) {
         return ValueError("Failed to create qelem");
     }
 
-    // Store callback and user data using py_setslot to keep references
-    self->callback = callback;
-    py_setslot(py_arg(0), 0, callback);  // Keep callback alive
-
-    if (user_data != NULL) {
-        self->user_data = user_data;
-        py_setslot(py_arg(0), 1, user_data);  // Keep user_data alive
+    self->self = *py_arg(0);
+    py_setslot(py_arg(0), 0, callback);
+    if (argc == 3) {
+        py_setslot(py_arg(0), 1, py_arg(2));
+        self->has_user_data = true;
     }
     self->is_set = false;
 

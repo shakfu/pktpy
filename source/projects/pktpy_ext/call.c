@@ -5,6 +5,8 @@
 
 #include "call.h"
 
+#include <string.h>
+
 void pktpy_ext_set_inlet(const char* instance, long inlet)
 {
     // Looked up each time: the script may rebind globals during a call.
@@ -65,4 +67,76 @@ t_pktpy_ext_call pktpy_ext_call(const char* instance, const char* name, long inl
         return PKTPY_EXT_FAILED;
     }
     return PKTPY_EXT_CALLED;
+}
+
+// ----------------------------------------------------------------------------
+// pktpy_ext_exec
+
+#define MARKED "__pktpy_ext_external_class__"  // set by @api.external
+#define NAMED  "External"
+
+// Push global `name` (nil if unset) and delete it.
+static void take_global(const char* name)
+{
+    py_GlobalRef v = py_getglobal(py_name(name));
+    if (v == NULL) {
+        py_pushnil();
+        return;
+    }
+    py_push(v);
+    py_deldict(py_getmodule("__main__"), py_name(name));
+}
+
+// Put `old` back if the script did not set `name`.
+static void restore_global(const char* name, py_StackRef old)
+{
+    if (!py_isnil(old) && py_getglobal(py_name(name)) == NULL) {
+        py_setglobal(py_name(name), old);
+    }
+}
+
+static bool is_imported_class(py_StackRef cls)
+{
+    if (py_isnil(cls)) {
+        return false;
+    }
+    py_StackRef p0 = py_peek(0);
+    if (!py_getattr(cls, py_name("__module__"))) {
+        py_clearexc(p0);
+        return false;
+    }
+    return py_isstr(py_retval()) && strcmp(py_tostr(py_retval()), "__main__") != 0;
+}
+
+bool pktpy_ext_exec(const char* code, const char* filename)
+{
+    take_global(MARKED);
+    take_global(NAMED);
+    py_StackRef old_named = py_peek(-1);
+    py_StackRef old_marked = py_peek(-2);
+
+    bool ok = py_exec(code, filename, EXEC_MODE, NULL);
+    if (!ok) {
+        py_printexc();
+        py_clearexc(old_named + 1);
+    } else {
+        bool imported = is_imported_class(old_marked);
+        py_Ref cls = py_getglobal(py_name(MARKED));
+        if (cls == NULL) {
+            cls = py_getglobal(py_name(NAMED));
+        }
+        if (cls == NULL && imported) {
+            cls = old_marked;
+        }
+        if (cls != NULL) {
+            py_assign(py_retval(), cls);
+        } else {
+            py_newnil(py_retval());
+        }
+    }
+
+    restore_global(MARKED, old_marked);
+    restore_global(NAMED, old_named);
+    py_shrink(2);
+    return ok;
 }

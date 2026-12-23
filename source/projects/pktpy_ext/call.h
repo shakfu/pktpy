@@ -1,4 +1,4 @@
-// call.h: call a script method with Max atoms, without calling Max (testable headless).
+// call.h: run a script and call its methods, without calling Max (testable headless).
 #ifndef PKTPY_EXT_CALL_H
 #define PKTPY_EXT_CALL_H
 
@@ -21,5 +21,14 @@ t_pktpy_ext_call pktpy_ext_call(const char* instance, const char* name, long inl
 
 // Set self.inlet on the global `instance`, if it exists.
 void pktpy_ext_set_inlet(const char* instance, long inlet);
+
+// Run a script in __main__. True if it ran: py_retval() is its external class,
+// or nil if it has none. False if it raised: printed and cleared.
+//
+// The class is the one marked @api.external, else the one named External. Every
+// script shares __main__, so only names this run set count. The exception is a
+// marked class from an imported module: a module runs once, so a later run
+// does not mark it again.
+bool pktpy_ext_exec(const char* code, const char* filename);
 
 #endif

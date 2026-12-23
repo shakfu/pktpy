@@ -167,7 +167,7 @@ static bool Patcher_deleteobj(int argc, py_Ref argv) {
     }
 
     // Check if argument is a Box object
-    if (g_box_type >= 0 && py_checktype(py_arg(1), g_box_type)) {
+    if (py_istype(py_arg(1), g_box_type)) {
         BoxObject* box_wrapper = py_touserdata(py_arg(1));
         if (!box_wrapper->box) {
             return RuntimeError("Box is null");
@@ -283,11 +283,16 @@ static bool Patcher_set_rect(int argc, py_Ref argv) {
         return RuntimeError("Patcher is null");
     }
 
+    API_ARG_FLOAT(1, x);
+    API_ARG_FLOAT(2, y);
+    API_ARG_FLOAT(3, width);
+    API_ARG_FLOAT(4, height);
+
     t_rect rect;
-    rect.x = py_tofloat(py_arg(1));
-    rect.y = py_tofloat(py_arg(2));
-    rect.width = py_tofloat(py_arg(3));
-    rect.height = py_tofloat(py_arg(4));
+    rect.x = x;
+    rect.y = y;
+    rect.width = width;
+    rect.height = height;
 
     t_max_err err = jpatcher_set_rect(self->patcher, &rect);
 
@@ -398,10 +403,132 @@ static bool Patcher_count(int argc, py_Ref argv) {
 
     while (box) {
         count++;
-        object_method(box, gensym("getnextobject"), &box);
+        box = jbox_get_nextobject(box);
     }
 
     py_newint(py_retval(), count);
+    return true;
+}
+
+// ----------------------------------------------------------------------------
+// Patch cords. Max reports success for every connect, ignores a bad inlet or
+// outlet, and connects boxes of different patchers, so check here.
+
+// The box in `arg`. Compares pointers only: the box may have been deleted.
+static t_object* patcher_box_arg(t_object* patcher, py_Ref arg) {
+    if (!py_istype(arg, g_box_type)) {
+        TypeError("expected Box, got '%t'", py_typeof(arg));
+        return NULL;
+    }
+    t_object* box = ((BoxObject*)py_touserdata(arg))->box;
+    for (t_object* b = jpatcher_get_firstobject(patcher); b; b = jbox_get_nextobject(b)) {
+        if (b == box) {
+            return box;
+        }
+    }
+    ValueError("Box is not in this patcher");
+    return NULL;
+}
+
+static t_object* patcher_find_line(t_object* patcher, t_object* src, long outlet, t_object* dst, long inlet) {
+    for (t_object* l = jpatcher_get_firstline(patcher); l; l = jpatchline_get_nextline(l)) {
+        if (jpatchline_get_box1(l) == src && jpatchline_get_outletnum(l) == outlet
+            && jpatchline_get_box2(l) == dst && jpatchline_get_inletnum(l) == inlet) {
+            return l;
+        }
+    }
+    return NULL;
+}
+
+// connect and disconnect: (src, outlet, dst, inlet)
+static bool patcher_cord(py_Ref argv, const char* message, bool* existed, bool* exists) {
+    t_object* patcher = ((PatcherObject*)py_touserdata(py_arg(0)))->patcher;
+    if (!patcher) {
+        return RuntimeError("Patcher is null");
+    }
+    t_object* src = patcher_box_arg(patcher, py_arg(1));
+    if (!src) {
+        return false;
+    }
+    PY_CHECK_ARG_TYPE(2, tp_int);
+    t_object* dst = patcher_box_arg(patcher, py_arg(3));
+    if (!dst) {
+        return false;
+    }
+    PY_CHECK_ARG_TYPE(4, tp_int);
+
+    py_i64 outlet = py_toint(py_arg(2));
+    py_i64 inlet = py_toint(py_arg(4));
+    long outlets = (long)object_attr_getlong(src, gensym("numoutlets"));
+    long inlets = (long)object_attr_getlong(dst, gensym("numinlets"));
+    if (outlet < 0 || outlet >= outlets) {
+        return IndexError("Outlet %i out of range: the box has %d", outlet, (int)outlets);
+    }
+    if (inlet < 0 || inlet >= inlets) {
+        return IndexError("Inlet %i out of range: the box has %d", inlet, (int)inlets);
+    }
+
+    *existed = patcher_find_line(patcher, src, (long)outlet, dst, (long)inlet) != NULL;
+    t_atom args[4];
+    t_atom rv;
+    atom_setobj(&args[0], src);
+    atom_setlong(&args[1], (t_atom_long)outlet);
+    atom_setobj(&args[2], dst);
+    atom_setlong(&args[3], (t_atom_long)inlet);
+    object_method_typed(patcher, gensym(message), 4, args, &rv);
+    *exists = patcher_find_line(patcher, src, (long)outlet, dst, (long)inlet) != NULL;
+    return true;
+}
+
+// Method: connect(src, outlet, dst, inlet)
+static bool Patcher_connect(int argc, py_Ref argv) {
+    PY_CHECK_ARGC(5);
+    bool existed, exists;
+    if (!patcher_cord(argv, "connect", &existed, &exists)) {
+        return false;
+    }
+    if (!exists) {
+        return RuntimeError("Max did not make the connection");
+    }
+    py_newnone(py_retval());
+    return true;
+}
+
+// Method: disconnect(src, outlet, dst, inlet): False if there was no such cord
+static bool Patcher_disconnect(int argc, py_Ref argv) {
+    PY_CHECK_ARGC(5);
+    bool existed, exists;
+    if (!patcher_cord(argv, "disconnect", &existed, &exists)) {
+        return false;
+    }
+    if (exists) {
+        return RuntimeError("Max did not remove the connection");
+    }
+    py_newbool(py_retval(), existed);
+    return true;
+}
+
+// Method: find(varname): the Box with that scripting name, or None
+static bool Patcher_find(int argc, py_Ref argv) {
+    PY_CHECK_ARGC(2);
+    PatcherObject* self = py_touserdata(py_arg(0));
+    PY_CHECK_ARG_TYPE(1, tp_str);
+    if (!self->patcher) {
+        return RuntimeError("Patcher is null");
+    }
+    t_symbol* name = gensym(py_tostr(py_arg(1)));
+    if (!name->s_name[0]) {  // every unnamed box has the name ""
+        return ValueError("find(): name is empty");
+    }
+    for (t_object* b = jpatcher_get_firstobject(self->patcher); b; b = jbox_get_nextobject(b)) {
+        if (jbox_get_varname(b) == name) {
+            BoxObject* wrapper = py_newobject(py_retval(), g_box_type, 0, sizeof(BoxObject));
+            wrapper->box = b;
+            wrapper->owns_box = false;
+            return true;
+        }
+    }
+    py_newnone(py_retval());
     return true;
 }
 
@@ -503,11 +630,12 @@ static bool Patcher_get_boxes(int argc, py_Ref argv) {
 
     // Create a new Linklist to hold the boxes
     t_linklist* list = linklist_new();
+    linklist_flags(list, OBJ_FLAG_DATA);  // the patcher owns the items
     t_object* box = jpatcher_get_firstobject(self->patcher);
 
     while (box) {
         linklist_append(list, box);
-        object_method(box, gensym("getnextobject"), &box);
+        box = jbox_get_nextobject(box);
     }
 
     // Wrap in Linklist object
@@ -535,11 +663,12 @@ static bool Patcher_get_lines(int argc, py_Ref argv) {
 
     // Create a new Linklist to hold the lines
     t_linklist* list = linklist_new();
+    linklist_flags(list, OBJ_FLAG_DATA);  // the patcher owns the items
     t_object* line = jpatcher_get_firstline(self->patcher);
 
     while (line) {
         linklist_append(list, line);
-        object_method(line, gensym("getnextline"), &line);
+        line = jpatchline_get_nextline(line);
     }
 
     // Wrap in Linklist object

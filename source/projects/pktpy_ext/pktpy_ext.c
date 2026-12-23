@@ -12,78 +12,6 @@ t_class* pktpy_ext_class = NULL;
 static bool pktpy_ext_py_initialized = false;
 
 // ----------------------------------------------------------------------------
-// PktpyExtOutlet - Simple outlet wrapper for pktpy_ext
-// We define our own instead of using pktpy's Outlet to avoid conflicts
-
-typedef struct {
-    void* outlet;  // Max outlet pointer
-} PktpyExtOutlet;
-
-static py_Type g_pktpy_ext_outlet_type = 0;
-
-// PktpyExtOutlet.int(value)
-static bool pktpy_ext_outlet_int(int argc, py_Ref argv) {
-    PY_CHECK_ARGC(2);  // self + value
-    PY_CHECK_ARG_TYPE(1, tp_int);
-
-    PktpyExtOutlet* self = py_touserdata(py_arg(0));  // self is first arg
-    py_i64 value = py_toint(py_arg(1));  // value is second arg
-
-    if (self->outlet) {
-        outlet_int(self->outlet, (long)value);
-    }
-
-    py_newnone(py_retval());
-    return true;
-}
-
-// PktpyExtOutlet.float(value)
-static bool pktpy_ext_outlet_float(int argc, py_Ref argv) {
-    PY_CHECK_ARGC(2);  // self + value
-
-    PktpyExtOutlet* self = py_touserdata(py_arg(0));  // self is first arg
-    double value = 0.0;
-
-    if (py_isint(py_arg(1))) {
-        value = (double)py_toint(py_arg(1));
-    } else if (py_isfloat(py_arg(1))) {
-        value = py_tofloat(py_arg(1));
-    } else {
-        return TypeError("expected int or float");
-    }
-
-    if (self->outlet) {
-        outlet_float(self->outlet, value);
-    }
-
-    py_newnone(py_retval());
-    return true;
-}
-
-// PktpyExtOutlet.bang()
-static bool pktpy_ext_outlet_bang(int argc, py_Ref argv) {
-    PY_CHECK_ARGC(1);  // just self, no other args
-
-    PktpyExtOutlet* self = py_touserdata(py_arg(0));  // self is first arg
-
-    if (self->outlet) {
-        outlet_bang(self->outlet);
-    }
-
-    py_newnone(py_retval());
-    return true;
-}
-
-// Register PktpyExtOutlet type
-static void pktpy_ext_register_outlet_type() {
-    g_pktpy_ext_outlet_type = py_newtype("PktpyExtOutlet", tp_object, NULL, NULL);
-
-    py_bindmethod(g_pktpy_ext_outlet_type, "int", pktpy_ext_outlet_int);
-    py_bindmethod(g_pktpy_ext_outlet_type, "float", pktpy_ext_outlet_float);
-    py_bindmethod(g_pktpy_ext_outlet_type, "bang", pktpy_ext_outlet_bang);
-}
-
-// ----------------------------------------------------------------------------
 // ext_main - external setup
 
 static void pktpy_ext_assist(t_pktpy_ext* x, void* b, long m, long a, char* s)
@@ -122,6 +50,7 @@ void ext_main(void* r)
     class_addmethod(c, (method)pktpy_ext_reload,   "reload",   0);
     class_addmethod(c, (method)pktpy_ext_load,     "load",     A_DEFSYM, 0);
     class_addmethod(c, (method)pktpy_ext_assist,   "assist",   A_CANT,   0);
+    class_addmethod(c, (method)buffers_notify,     "notify",   A_CANT,   0);
 
     class_register(CLASS_BOX, c);
     pktpy_ext_class = c;
@@ -143,10 +72,7 @@ t_max_err pktpy_ext_init(t_pktpy_ext* x)
         callbacks->print = print_to_console;
 
         // Initialize API module
-        api_module_initialize();
-
-        // Register our PktpyExtOutlet type
-        pktpy_ext_register_outlet_type();
+        api_module_initialize("pktpy_ext");
 
         pktpy_ext_py_initialized = true;
         post("pktpy_ext: pocketpy initialized");
@@ -222,10 +148,38 @@ void* pktpy_ext_new(t_symbol* s, long argc, t_atom* argv)
 }
 
 // ----------------------------------------------------------------------------
+// pktpy_ext_detach_outlets - null the script's Outlets
+//
+// A Clock or another script can keep the instance alive after its outlets are
+// freed. The tuple is also a global: the script may rebind self._outlets.
+
+static py_Name pktpy_ext_outlets_name(t_pktpy_ext* x)
+{
+    char name[sizeof(x->py_instance_name) + 16];
+    snprintf(name, sizeof(name), "%s_outlets", x->py_instance_name);
+    return py_name(name);
+}
+
+static void pktpy_ext_detach_outlets(t_pktpy_ext* x)
+{
+    if (x->py_instance_name[0] == '\0') {
+        return;
+    }
+    py_GlobalRef outlets = py_getglobal(pktpy_ext_outlets_name(x));
+    if (outlets != NULL && py_istuple(outlets)) {
+        outlets_detach(outlets);
+        py_newnone(outlets);
+    }
+}
+
+// ----------------------------------------------------------------------------
 // pktpy_ext_free - cleanup
 
 void pktpy_ext_free(t_pktpy_ext* x)
 {
+    pktpy_ext_detach_outlets(x);
+    buffers_release(x);
+
     // Remove Python instance from global namespace
     if (x->py_instance_name[0] != '\0') {
         py_Ref r0 = py_getreg(0);
@@ -244,35 +198,6 @@ void pktpy_ext_free(t_pktpy_ext* x)
             object_free(x->inlets[i]);
         }
     }
-}
-
-// ----------------------------------------------------------------------------
-// pktpy_ext_find_external_class - find class marked as external
-//
-// Searches for external class in this priority order:
-// 1. Check global registry __pktpy_ext_external_class__ (set by @api.external decorator)
-// 2. Class named "External" (backward compatibility)
-//
-// Returns: py_GlobalRef to the class, or NULL if not found
-
-py_GlobalRef pktpy_ext_find_external_class(t_pktpy_ext* x)
-{
-    // First priority: Check if a class was registered via @api.external decorator
-    py_GlobalRef registered_class = py_getglobal(py_name("__pktpy_ext_external_class__"));
-    if (registered_class != NULL) {
-        object_post((t_object*)x, "found registered external class via @api.external");
-        return registered_class;
-    }
-
-    // Second priority: Try to find class named "External" (backward compatibility)
-    py_GlobalRef external_class = py_getglobal(py_name("External"));
-    if (external_class != NULL) {
-        object_post((t_object*)x, "found External class (legacy)");
-        return external_class;
-    }
-
-    // No external class found
-    return NULL;
 }
 
 // ----------------------------------------------------------------------------
@@ -328,17 +253,17 @@ t_max_err pktpy_ext_load_script(t_pktpy_ext* x, t_symbol* script_name)
     }
 
     // Execute the script to define the class
-    bool ok = py_exec(*code_handle, x->script_pathname, EXEC_MODE, NULL);
+    py_StackRef p0 = py_peek(0);
+    void* prev = api_set_this(x);
+    bool ok = pktpy_ext_exec(*code_handle, x->script_pathname);
+    api_set_this(prev);
     if (!ok) {
-        py_printexc();
         object_error((t_object*)x, "error executing script: %s",
                    script_name->s_name);
         goto error;
     }
 
-    // Find the external class using flexible detection
-    py_GlobalRef external_class = pktpy_ext_find_external_class(x);
-    if (external_class == NULL) {
+    if (py_isnil(py_retval())) {
         object_error((t_object*)x,
                    "script must define an external class:\n"
                    "  1. Use @api.external decorator on any class, OR\n"
@@ -347,11 +272,14 @@ t_max_err pktpy_ext_load_script(t_pktpy_ext* x, t_symbol* script_name)
     }
 
     // Create instance of the class
-    py_push(external_class);
+    py_push(py_retval());
     py_pushnil();
+    prev = api_set_this(x);
     ok = py_vectorcall(0, 0);
+    api_set_this(prev);
     if (!ok) {
         py_printexc();
+        py_clearexc(p0);
         object_error((t_object*)x, "error creating instance of External class");
         goto error;
     }
@@ -448,6 +376,7 @@ static t_max_err pktpy_ext_swap_script(t_pktpy_ext* x, t_symbol* s)
     }
     x->script_name = s;
 
+    pktpy_ext_detach_outlets(x);  // the replaced instance's
     pktpy_ext_resize_io(x, old_inlets, old_outlets);
     pktpy_ext_inject_outlets(x);
     return MAX_ERR_NONE;
@@ -523,25 +452,17 @@ t_max_err pktpy_ext_inject_outlets(t_pktpy_ext* x)
         return MAX_ERR_GENERIC;
     }
 
-    // Create a list of Outlet wrapper objects
-    py_Ref outlets_list = py_getreg(0);
-    py_newlistn(outlets_list, x->num_outlets);
-
-    // Populate the list with PktpyExtOutlet objects
-    for (long i = 0; i < x->num_outlets; i++) {
-        py_Ref outlet_item = py_list_getitem(outlets_list, i);
-
-        // Create PktpyExtOutlet object with userdata
-        PktpyExtOutlet* outlet_obj = py_newobject(outlet_item, g_pktpy_ext_outlet_type, 0, sizeof(PktpyExtOutlet));
-        if (outlet_obj) {
-            outlet_obj->outlet = x->outlets[i];
-        } else {
-            object_error((t_object*)x, "failed to allocate PktpyExtOutlet for outlet %ld", i);
-        }
+    py_StackRef outlets = py_pushtmp();
+    outlets_new(outlets, x->outlets, (int)x->num_outlets);
+    py_setglobal(pktpy_ext_outlets_name(x), outlets);
+    // setglobal can move the globals, so look the instance up again.
+    instance = py_getglobal(py_name(x->py_instance_name));
+    if (!py_setattr(instance, py_name("_outlets"), outlets)) {
+        py_printexc();
+        py_clearexc(outlets);
+        return MAX_ERR_GENERIC;
     }
-
-    // Set the outlets_list attribute on the Python instance
-    py_setattr(instance, py_name("_outlets"), outlets_list);
+    py_pop();
 
     object_post((t_object*)x, "injected %ld outlet(s) into Python instance", x->num_outlets);
 
@@ -568,7 +489,9 @@ t_max_err pktpy_ext_call_method(t_pktpy_ext* x, long inlet, const char* method_n
 
     long prev = x->inlet_current;
     x->inlet_current = inlet;
+    void* prev_this = api_set_this(x);
     t_pktpy_ext_call r = pktpy_ext_call(x->py_instance_name, method_name, inlet, prev, argc, argv);
+    api_set_this(prev_this);
     x->inlet_current = prev;
 
     if (r == PKTPY_EXT_FAILED) {

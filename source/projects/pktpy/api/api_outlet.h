@@ -4,7 +4,10 @@
 #ifndef API_OUTLET_H
 #define API_OUTLET_H
 
+#include <limits.h>
+
 #include "api_common.h"
+#include "api_atomarray.h"
 
 
 // ----------------------------------------------------------------------------
@@ -17,24 +20,45 @@ typedef struct {
 
 // Outlet.__new__
 static bool Outlet__new__(int argc, py_Ref argv) {
-    py_newobject(py_retval(), g_outlet_type, 0, sizeof(OutletObject));
+    OutletObject* self = py_newobject(py_retval(), g_outlet_type, 0, sizeof(OutletObject));
+    self->outlet = NULL;
+    self->owns_outlet = false;
     return true;
 }
 
-// Outlet.__init__(owner_ptr, type_string)
+// Outlet() is null until wrap(). Outlet(owner_ptr, type) adds an outlet to the
+// owner; type "" makes an untyped one.
 static bool Outlet__init__(int argc, py_Ref argv) {
+    if (argc != 1 && argc != 3) {
+        return TypeError("Outlet() takes 0 or 2 arguments (owner_ptr, type), got %d", argc - 1);
+    }
+    if (argc == 3) {
+        PY_CHECK_ARG_TYPE(1, tp_int);   // owner pointer
+        PY_CHECK_ARG_TYPE(2, tp_str);   // outlet type
+        py_i64 owner_ptr = py_toint(py_arg(1));
+        if (owner_ptr == 0) {
+            return ValueError("Outlet: owner_ptr is 0");
+        }
+        const char* type_str = py_tostr(py_arg(2));
+        OutletObject* self = (OutletObject*)py_touserdata(py_arg(0));
+        self->outlet = outlet_new((void*)owner_ptr, type_str[0] ? type_str : NULL);
+        self->owns_outlet = true;
+    }
+
+    py_newnone(py_retval());
+    return true;
+}
+
+// Outlet.wrap(outlet_ptr)
+static bool Outlet_wrap(int argc, py_Ref argv) {
     PY_CHECK_ARGC(2);
-    PY_CHECK_ARG_TYPE(0, tp_int);   // owner pointer
-    PY_CHECK_ARG_TYPE(1, tp_str);   // outlet type
-
-    OutletObject* self = (OutletObject*)py_touserdata(py_arg(-1));
-    py_i64 owner_ptr = py_toint(py_arg(0));
-    const char* type_str = py_tostr(py_arg(1));
-
-    // Create outlet
-    self->outlet = outlet_new((void*)owner_ptr, type_str);
-    self->owns_outlet = true;
-
+    PY_CHECK_ARG_TYPE(1, tp_int);
+    if (py_toint(py_arg(1)) == 0) {
+        return ValueError("Cannot wrap null pointer");
+    }
+    OutletObject* self = (OutletObject*)py_touserdata(py_arg(0));
+    self->outlet = (void*)py_toint(py_arg(1));
+    self->owns_outlet = false;
     py_newnone(py_retval());
     return true;
 }
@@ -58,12 +82,11 @@ static bool Outlet__repr__(int argc, py_Ref argv) {
 
 // Outlet.bang()
 static bool Outlet_bang(int argc, py_Ref argv) {
-    PY_CHECK_ARGC(0);
+    PY_CHECK_ARGC(1);
     OutletObject* self = (OutletObject*)py_touserdata(py_arg(0));
 
     if (self->outlet == NULL) {
-        py_newstr(py_retval(), "Outlet is null");
-        return false;
+        return RuntimeError("Outlet is null");
     }
 
     outlet_bang((t_outlet*)self->outlet);
@@ -74,12 +97,12 @@ static bool Outlet_bang(int argc, py_Ref argv) {
 
 // Outlet.int(value)
 static bool Outlet_int(int argc, py_Ref argv) {
-    PY_CHECK_ARGC(1);
+    PY_CHECK_ARGC(2);
+    PY_CHECK_ARG_TYPE(1, tp_int);
     OutletObject* self = (OutletObject*)py_touserdata(py_arg(0));
 
     if (self->outlet == NULL) {
-        py_newstr(py_retval(), "Outlet is null");
-        return false;
+        return RuntimeError("Outlet is null");
     }
 
     py_i64 value = py_toint(py_arg(1));
@@ -91,85 +114,116 @@ static bool Outlet_int(int argc, py_Ref argv) {
 
 // Outlet.float(value)
 static bool Outlet_float(int argc, py_Ref argv) {
-    PY_CHECK_ARGC(1);
+    PY_CHECK_ARGC(2);
     OutletObject* self = (OutletObject*)py_touserdata(py_arg(0));
 
     if (self->outlet == NULL) {
-        py_newstr(py_retval(), "Outlet is null");
-        return false;
+        return RuntimeError("Outlet is null");
     }
 
-    double value = py_tofloat(py_arg(1));
+    API_ARG_FLOAT(1, value);
     outlet_float((t_outlet*)self->outlet, value);
 
     py_newnone(py_retval());
     return true;
 }
 
-// Outlet.list(atom_array)
+// New atoms from n values, or NULL with an exception set. A single AtomArray,
+// list or tuple gives its items. Copied: the output can re-enter Python and
+// change the source.
+static t_atom* outlet_new_atoms(int n, py_Ref values, short* ac) {
+    t_atom* av = NULL;
+    long count = n;
+
+    if (n == 1 && py_istype(values, g_atomarray_type)) {
+        t_atomarray* aa = atomarray_live(values);
+        if (!aa) {
+            return NULL;
+        }
+        atomarray_getatoms(aa, &count, &av);
+    } else if (n == 1 && py_islist(values)) {
+        count = py_list_len(values);
+        values = py_list_data(values);
+    } else if (n == 1 && py_istuple(values)) {
+        count = py_tuple_len(values);
+        values = py_tuple_data(values);
+    }
+
+    if (count > SHRT_MAX) {
+        ValueError("cannot output more than %d atoms", SHRT_MAX);
+        return NULL;
+    }
+    t_atom* atoms = api_new_atoms((int)count);
+    if (!atoms) {
+        RuntimeError("out of memory");
+        return NULL;
+    }
+    for (long i = 0; i < count; i++) {
+        if (av) {
+            atoms[i] = av[i];
+        } else if (!py_to_atom(&values[i], atoms + i)) {
+            TypeError("cannot output '%t': expected int, float, bool, str, Symbol or Atom",
+                      py_typeof(&values[i]));
+            sysmem_freeptr(atoms);
+            return NULL;
+        }
+    }
+    *ac = (short)count;
+    return atoms;
+}
+
+// Outlet.list(values): an AtomArray, list or tuple
 static bool Outlet_list(int argc, py_Ref argv) {
-    PY_CHECK_ARGC(1);
+    PY_CHECK_ARGC(2);
     OutletObject* self = (OutletObject*)py_touserdata(py_arg(0));
 
     if (self->outlet == NULL) {
-        py_newstr(py_retval(), "Outlet is null");
-        return false;
+        return RuntimeError("Outlet is null");
+    }
+    if (!py_istype(py_arg(1), g_atomarray_type) && !py_islist(py_arg(1)) && !py_istuple(py_arg(1))) {
+        return TypeError("list(): expected AtomArray, list or tuple, got '%t'", py_typeof(py_arg(1)));
     }
 
-    // Get AtomArray
-    py_Ref arr_ref = py_arg(1);
-    if (py_typeof(arr_ref) != g_atomarray_type) {
-        py_newstr(py_retval(), "Argument must be AtomArray");
+    short ac;
+    t_atom* av = outlet_new_atoms(1, py_arg(1), &ac);
+    if (!av) {
         return false;
     }
-
-    AtomArrayObject* arr_obj = (AtomArrayObject*)py_touserdata(arr_ref);
-    if (arr_obj->atomarray == NULL) {
-        py_newstr(py_retval(), "AtomArray is null");
-        return false;
-    }
-
-    long ac;
-    t_atom* av;
-    atomarray_getatoms(arr_obj->atomarray, &ac, &av);
-
-    outlet_list((t_outlet*)self->outlet, NULL, (short)ac, av);
+    outlet_list((t_outlet*)self->outlet, NULL, ac, av);
+    sysmem_freeptr(av);
 
     py_newnone(py_retval());
     return true;
 }
 
-// Outlet.anything(symbol, atom_array)
+// Outlet.anything(selector, *args), or (selector, values) as for list()
 static bool Outlet_anything(int argc, py_Ref argv) {
-    PY_CHECK_ARGC(2);
+    if (argc < 2) {
+        return TypeError("anything() needs a selector");
+    }
     OutletObject* self = (OutletObject*)py_touserdata(py_arg(0));
 
     if (self->outlet == NULL) {
-        py_newstr(py_retval(), "Outlet is null");
-        return false;
+        return RuntimeError("Outlet is null");
     }
 
-    const char* sym_str = py_tostr(py_arg(1));
-    t_symbol* sym = gensym(sym_str);
-
-    // Get AtomArray
-    py_Ref arr_ref = py_arg(2);
-    if (py_typeof(arr_ref) != g_atomarray_type) {
-        py_newstr(py_retval(), "Argument must be AtomArray");
-        return false;
+    // selector: str or Symbol
+    t_symbol* sym;
+    if (py_isstr(py_arg(1))) {
+        sym = gensym(py_tostr(py_arg(1)));
+    } else if (py_istype(py_arg(1), g_symbol_type)) {
+        sym = ((SymbolObject*)py_touserdata(py_arg(1)))->sym;
+    } else {
+        return TypeError("anything(): selector must be str or Symbol");
     }
 
-    AtomArrayObject* arr_obj = (AtomArrayObject*)py_touserdata(arr_ref);
-    if (arr_obj->atomarray == NULL) {
-        py_newstr(py_retval(), "AtomArray is null");
+    short ac;
+    t_atom* av = outlet_new_atoms(argc - 2, py_arg(2), &ac);
+    if (!av) {
         return false;
     }
-
-    long ac;
-    t_atom* av;
-    atomarray_getatoms(arr_obj->atomarray, &ac, &av);
-
-    outlet_anything((t_outlet*)self->outlet, sym, (short)ac, av);
+    outlet_anything((t_outlet*)self->outlet, sym, ac, av);
+    sysmem_freeptr(av);
 
     py_newnone(py_retval());
     return true;
@@ -177,11 +231,31 @@ static bool Outlet_anything(int argc, py_Ref argv) {
 
 // Outlet.pointer()
 static bool Outlet_pointer(int argc, py_Ref argv) {
-    PY_CHECK_ARGC(0);
+    PY_CHECK_ARGC(1);
     OutletObject* self = (OutletObject*)py_touserdata(py_arg(0));
     py_newint(py_retval(), (py_i64)self->outlet);
     return true;
 }
 
+// ----------------------------------------------------------------------------
+// For pktpy_ext: a script's `_outlets`
+
+// A tuple of Outlets for n Max outlets.
+static inline void outlets_new(py_OutRef out, void** outlets, int n) {
+    py_newtuple(out, n);
+    for (int i = 0; i < n; i++) {
+        OutletObject* obj = py_newobject(py_tuple_getitem(out, i), g_outlet_type, 0, sizeof(OutletObject));
+        obj->outlet = outlets[i];
+        obj->owns_outlet = false;
+    }
+}
+
+// Make each Outlet null, so a script still running raises instead of using a
+// freed outlet.
+static inline void outlets_detach(py_Ref tuple) {
+    for (int i = 0; i < py_tuple_len(tuple); i++) {
+        ((OutletObject*)py_touserdata(py_tuple_getitem(tuple, i)))->outlet = NULL;
+    }
+}
 
 #endif // API_OUTLET_H

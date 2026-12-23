@@ -11,6 +11,8 @@
 #include "ext_obex.h"
 #include "ext_atomarray.h"
 #include "ext_dictionary.h"
+#include "ext_dictobj.h"
+#include "ext_obstring.h"
 #include "jpatcher_api.h"
 #include "ext_hashtab.h"
 #include "ext_linklist.h"
@@ -49,5 +51,26 @@ extern py_Type g_qelem_type;
 extern py_Type g_systhread_type;
 extern py_Type g_sysmutex_type;
 extern py_Type g_itm_type;
+
+// ----------------------------------------------------------------------------
+// Argument helpers
+//
+// TypeError() etc. use pocketpy's formatter: %i is int64_t, and %ld or %lld abort.
+
+// Declare py_f64 `var` from argument i. py_tofloat() alone misreads an int:
+// it returns the raw bits.
+#define API_ARG_FLOAT(i, var)                                                  \
+    py_f64 var;                                                                \
+    if (!py_castfloat(py_arg(i), &var)) return false
+
+// Python value <-> atom; defined in pktpy_api.h.
+static bool py_to_atom(py_Ref py_val, t_atom* atom);
+static bool atom_to_ref(t_atom* atom, py_OutRef out);
+static bool atom_to_py(t_atom* atom);
+
+// Items for n atoms; never a zero-byte request.
+static t_atom* api_new_atoms(int n) {
+    return (t_atom*)sysmem_newptr((n > 0 ? n : 1) * sizeof(t_atom));
+}
 
 #endif // API_COMMON_H

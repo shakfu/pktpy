@@ -113,7 +113,7 @@ static bool Box_get_object(int argc, py_Ref argv) {
     return true;
 }
 
-// Method: get_rect() - Get box rectangle
+// Method: get_rect() - Get box rectangle in the patching view
 static bool Box_get_rect(int argc, py_Ref argv) {
     PY_CHECK_ARGC(1);
     BoxObject* self = py_touserdata(py_arg(0));
@@ -123,7 +123,7 @@ static bool Box_get_rect(int argc, py_Ref argv) {
     }
 
     t_rect rect;
-    t_max_err err = jbox_get_rect_for_view(self->box, NULL, &rect);
+    t_max_err err = jbox_get_patching_rect(self->box, &rect);
 
     if (err != MAX_ERR_NONE) {
         return RuntimeError("Failed to get box rectangle");
@@ -152,18 +152,50 @@ static bool Box_set_rect(int argc, py_Ref argv) {
         return RuntimeError("Box is null");
     }
 
-    t_rect rect;
-    rect.x = py_tofloat(py_arg(1));
-    rect.y = py_tofloat(py_arg(2));
-    rect.width = py_tofloat(py_arg(3));
-    rect.height = py_tofloat(py_arg(4));
+    API_ARG_FLOAT(1, x);
+    API_ARG_FLOAT(2, y);
+    API_ARG_FLOAT(3, width);
+    API_ARG_FLOAT(4, height);
 
-    t_max_err err = jbox_set_rect_for_view(self->box, NULL, &rect);
+    t_rect rect;
+    rect.x = x;
+    rect.y = y;
+    rect.width = width;
+    rect.height = height;
+
+    t_max_err err = jbox_set_patching_rect(self->box, &rect);
 
     if (err != MAX_ERR_NONE) {
         return RuntimeError("Failed to set box rectangle");
     }
 
+    py_newnone(py_retval());
+    return true;
+}
+
+// Property: varname, the scripting name; "" if it has none
+static bool Box_get_varname(int argc, py_Ref argv) {
+    PY_CHECK_ARGC(1);
+    BoxObject* self = py_touserdata(py_arg(0));
+    if (!self->box) {
+        return RuntimeError("Box is null");
+    }
+    t_symbol* name = jbox_get_varname(self->box);
+    py_newstr(py_retval(), name ? name->s_name : "");
+    return true;
+}
+
+// Max changes a name that another box has, e.g. to "a[1]".
+static bool Box_set_varname(int argc, py_Ref argv) {
+    PY_CHECK_ARGC(2);
+    BoxObject* self = py_touserdata(py_arg(0));
+    PY_CHECK_ARG_TYPE(1, tp_str);
+    if (!self->box) {
+        return RuntimeError("Box is null");
+    }
+    if (jbox_set_varname(self->box, gensym(py_tostr(py_arg(1)))) != MAX_ERR_NONE) {
+        return RuntimeError("Failed to set the scripting name");
+    }
     py_newnone(py_retval());
     return true;
 }

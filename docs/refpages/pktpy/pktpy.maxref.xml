@@ -2,7 +2,7 @@
 <?xml-stylesheet href="./_c74_ref.xsl" type="text/xsl"?>
 <c74object name="pktpy" module="max" category="pktpy">
 	<digest>Run Python code with pocketpy</digest>
-	<description>Runs Python code in pocketpy, a small Python 3 interpreter. All pktpy, pktpy_ext and pktpy_repl objects share one interpreter and one __main__ namespace. The api module exposes the Max API to Python. Double-click to open a text editor; closing it runs the code.</description>
+	<description>Runs Python code in pocketpy, a small Python 3 interpreter. All pktpy and pktpy_repl objects share one interpreter and one __main__ namespace; pktpy_ext objects share a separate one. The api module exposes the Max API to Python. Double-click to open a text editor; closing it runs the code.</description>
 	<metadatalist>
 		<metadata name="author">Shakeeb Alireza</metadata>
 		<metadata name="tag">pktpy</metadata>

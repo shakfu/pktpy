@@ -164,8 +164,12 @@ class OutputExample:
 | `.bang()` | Send bang | `self._outlets[0].bang()` |
 | `.int(n)` | Send integer | `self._outlets[0].int(42)` |
 | `.float(f)` | Send float | `self._outlets[0].float(3.14)` |
+| `.list(values)` | Send a list, tuple or `api.AtomArray` | `self._outlets[0].list([1, 2.5, "a"])` |
+| `.anything(selector, *args)` | Send a message or symbol | `self._outlets[0].anything("note", 60, 100)` |
 
-> **Note:** Additional outlet methods for lists and messages will be added in future versions.
+Items can be int, float, bool, str, `api.Symbol` or `api.Atom`; others raise `TypeError`.
+
+Each item of `_outlets` is an `api.Outlet`. After the object is deleted or its script is replaced, the old script's outlets raise `RuntimeError`. This stops an `api.Clock` left running.
 
 ## Using pktpy_ext in Max
 
@@ -364,6 +368,17 @@ class Accumulator:
         self.total = 0
         self.history = []
         api.post("Reset!")
+```
+
+### The Object and Its Patcher
+
+`api.this()` returns the running object. Save it in `__init__` for use in callbacks:
+
+```python
+def __init__(self):
+    self.me = api.this()
+    self.buf = api.Buffer()
+    self.buf.ref_new(self.me.get_pointer(), "mybuffer")
 ```
 
 ### Error Handling

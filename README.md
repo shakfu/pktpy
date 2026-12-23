@@ -4,7 +4,7 @@ A lightweight Python 3.x interpreter for Max/MSP, built with [pocketpy](https://
 
 ## Overview
 
-Four Max externals. All `pktpy` and `pktpy_ext` objects share one pocketpy interpreter and one `__main__`.
+Four Max externals. All `pktpy` objects share one pocketpy interpreter and one `__main__`; `pktpy_repl` runs code there. All `pktpy_ext` objects share a second one, so names set in one are not visible in the other.
 
 | External | Purpose |
 |-|-|
@@ -115,7 +115,7 @@ source/
 │   │   ├── repl.c/h        # py_repl_abi.h interface used by pktpy_repl
 │   │   ├── convert.c/h     # Python list/tuple to Max atoms
 │   │   ├── deferred.c/h    # api.defer calls kept alive until they run
-│   │   └── tests/          # convert, deferred and repl tests (no Max needed)
+│   │   └── tests/          # api, convert, deferred and repl tests (no Max needed)
 │   ├── pktpy_ext/          # Write-externals-in-Python external
 │   │   ├── pktpy_ext.c/h   # Max external for Python-based objects
 │   │   ├── call.c/h        # Calls script methods, sets self.inlet
@@ -147,7 +147,7 @@ examples/
 └── tests/                  # Python tests for the pktpy external
 help/                       # .maxhelp files, one per external
 docs/refpages/pktpy/        # Reference pages (.maxref.xml), one per external
-patchers/tests/             # Regression patches
+patchers/tests/             # Regression patches, and the api tests that run in Max
 ```
 
 ## About pocketpy

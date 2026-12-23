@@ -11,16 +11,11 @@
 // ----------------------------------------------------------------------------
 // Preset module functions (not a class, just module-level functions)
 
-// Store preset data
+// preset_store(fmt, ...): refused. The C function reads one C vararg per letter
+// of fmt, and varargs cannot be built from Python arguments.
 static bool preset_store_func(int argc, py_Ref argv) {
-    PY_CHECK_ARGC(1);
-    PY_CHECK_ARG_TYPE(0, tp_str);
-
-    const char* fmt = py_tostr(py_arg(0));
-    preset_store((char*)fmt);
-
-    py_newnone(py_retval());
-    return true;
+    return RuntimeError("preset_store: not callable from Python; "
+                        "use preset_int or preset_set");
 }
 
 // Set preset value for an object

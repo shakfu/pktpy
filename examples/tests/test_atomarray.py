@@ -21,8 +21,8 @@ def test_atomarray_mixed_types():
     """Test AtomArray with mixed types"""
     arr = api.AtomArray([42, 3.14, "hello"])
     assert len(arr) == 3
-    assert int(arr[0]) == 42
-    assert abs(float(arr[1]) - 3.14) < 0.01
+    assert arr[0].getlong() == 42
+    assert abs(arr[1].getfloat() - 3.14) < 0.01
     assert str(arr[2]) == "hello"
 
 
@@ -30,10 +30,10 @@ def test_atomarray_index_access():
     """Test accessing AtomArray elements by index"""
     arr = api.AtomArray([10, 20, 30, 40, 50])
 
-    assert int(arr[0]) == 10
-    assert int(arr[2]) == 30
-    assert int(arr[-1]) == 50
-    assert int(arr[-2]) == 40
+    assert arr[0].getlong() == 10
+    assert arr[2].getlong() == 30
+    assert arr[-1].getlong() == 50
+    assert arr[-2].getlong() == 40
 
 
 def test_atomarray_append():
@@ -51,10 +51,10 @@ def test_atomarray_setitem():
     arr = api.AtomArray([1, 2, 3])
 
     arr[0] = 100
-    assert int(arr[0]) == 100
+    assert arr[0].getlong() == 100
 
     arr[1] = 3.14
-    assert abs(float(arr[1]) - 3.14) < 0.01
+    assert abs(arr[1].getfloat() - 3.14) < 0.01
 
     arr[2] = "test"
     assert str(arr[2]) == "test"
@@ -92,11 +92,11 @@ def test_atomarray_duplicate():
 
     # Original should be unchanged
     assert len(arr1) == 3
-    assert int(arr1[0]) == 1
+    assert arr1[0].getlong() == 1
 
     # Duplicate should be modified
     assert len(arr2) == 4
-    assert int(arr2[0]) == 100
+    assert arr2[0].getlong() == 100
 
 
 def test_atomarray_iteration():
@@ -105,7 +105,7 @@ def test_atomarray_iteration():
     values = []
 
     for i in range(len(arr)):
-        values.append(int(arr[i]))
+        values.append(arr[i].getlong())
 
     assert values == [10, 20, 30]
 
@@ -122,8 +122,8 @@ def test_atomarray_with_atoms():
     arr.append(a3)
 
     assert len(arr) == 3
-    assert int(arr[0]) == 42
-    assert abs(float(arr[1]) - 3.14) < 0.01
+    assert arr[0].getlong() == 42
+    assert abs(arr[1].getfloat() - 3.14) < 0.01
     assert str(arr[2]) == "test"
 
 
@@ -134,10 +134,38 @@ def test_atomarray_processing():
 
     # Multiply by 2
     for i in range(len(arr)):
-        val = int(arr[i])
+        val = arr[i].getlong()
         arr[i] = val * 2
 
     # Verify results
     result = arr.to_list()
     total = sum(result)
     assert total == 30  # (1+2+3+4+5) * 2 = 30
+
+
+def test_atomarray_empty_list():
+    assert api.AtomArray([]).to_list() == []
+
+
+def test_atomarray_to_list_values():
+    values = [1, 2.5, "a", -3]
+    assert api.AtomArray(values).to_list() == values
+
+
+def test_atomarray_conversions():
+    arr = api.AtomArray([1, 2.5])
+    assert arr.to_ints() == [1, 2]
+    assert arr.to_floats() == [1.0, 2.5]
+    assert api.AtomArray(["x", "y"]).to_symbols() == ["x", "y"]
+
+
+def test_atomarray_rejects_none():
+    arr = api.AtomArray()
+    assert raises(TypeError, arr.append, None)
+    assert len(arr) == 0
+
+
+def test_atomarray_index_error():
+    arr = api.AtomArray([1])
+    assert raises(IndexError, arr.__getitem__, 1)
+    assert raises(IndexError, arr.__setitem__, 5, 0)

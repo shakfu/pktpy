@@ -92,11 +92,9 @@ static bool send_message_func(int argc, py_Ref argv) {
     }
 
     // Get AtomArray data
-    AtomArrayObject* aa_obj = (AtomArrayObject*)py_touserdata(atom_array_ref);
-    t_atomarray* aa = aa_obj->atomarray;
-
-    if (aa == NULL) {
-        return ValueError("AtomArray is NULL");
+    t_atomarray* aa = atomarray_live(atom_array_ref);
+    if (!aa) {
+        return false;
     }
 
     long ac;
@@ -166,7 +164,7 @@ static bool send_float_func(int argc, py_Ref argv) {
     PY_CHECK_ARG_TYPE(0, tp_int);  // object pointer
 
     py_i64 obj_ptr = py_toint(py_arg(0));
-    double val = py_tofloat(py_arg(1));
+    API_ARG_FLOAT(1, val);
 
     t_object* obj = (t_object*)obj_ptr;
 
@@ -315,6 +313,47 @@ static bool send_anything_func(int argc, py_Ref argv) {
         py_newnone(py_retval());
     }
 
+    return true;
+}
+
+// send(name, *args): to every [receive name], or to the object bound to that
+// name, e.g. "dsp". Reads args as a message box does. False if nothing is bound.
+static bool send_func(int argc, py_Ref argv) {
+    if (argc < 1) {
+        return TypeError("send() requires a receiver name");
+    }
+    t_symbol* name;
+    if (py_isstr(py_arg(0))) {
+        name = gensym(py_tostr(py_arg(0)));
+    } else if (py_istype(py_arg(0), g_symbol_type)) {
+        name = ((SymbolObject*)py_touserdata(py_arg(0)))->sym;
+    } else {
+        return TypeError("send(): name must be str or Symbol, got '%t'", py_typeof(py_arg(0)));
+    }
+
+    short ac = 0;
+    t_atom* av = outlet_new_atoms(argc - 1, py_arg(1), &ac);
+    if (!av) {
+        return false;
+    }
+    bool is_single = argc == 2 && ac == 1 && !py_islist(py_arg(1)) && !py_istuple(py_arg(1))
+                     && !py_istype(py_arg(1), g_atomarray_type);
+
+    t_object* receiver = (t_object*)name->s_thing;
+    bool found = !NOGOOD(receiver);
+    if (found) {
+        if (ac == 0) {
+            typedmess(receiver, gensym("bang"), 0, NULL);
+        } else if (atom_gettype(&av[0]) == A_SYM) {
+            typedmess(receiver, atom_getsym(&av[0]), ac - 1, av + 1);
+        } else if (is_single) {
+            typedmess(receiver, gensym(atom_gettype(&av[0]) == A_LONG ? "int" : "float"), 1, av);
+        } else {
+            typedmess(receiver, gensym("list"), ac, av);
+        }
+    }
+    sysmem_freeptr(av);
+    py_newbool(py_retval(), found);
     return true;
 }
 

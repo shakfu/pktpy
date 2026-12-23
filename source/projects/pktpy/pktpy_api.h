@@ -73,7 +73,7 @@ bool int_add(int argc, py_Ref argv) {
 
 void print_to_console(const char * content)
 {
-    post(content);
+    post("%s", content);
 }
 
 t_max_err demo(void) {
@@ -130,7 +130,8 @@ static bool api_post(int argc, py_Ref argv) {
     PY_CHECK_ARGC(1);
     PY_CHECK_ARG_TYPE(0, tp_str);
     const char* cstr = py_tostr(py_arg(0));
-    post(cstr);
+    post("%s", cstr);
+    py_newnone(py_retval());
     return true;
 }
 
@@ -138,80 +139,10 @@ static bool api_error(int argc, py_Ref argv) {
     PY_CHECK_ARGC(1);
     PY_CHECK_ARG_TYPE(0, tp_str);
     const char* cstr = py_tostr(py_arg(0));
-    error(cstr);
+    error("%s", cstr);
+    py_newnone(py_retval());
     return true;
 }
-
-// ----------------------------------------------------------------------------
-// Person (demo code)
-
-
-typedef struct t_person {
-    int id;
-    int age;
-} t_person;
-
-static void t_person__ctor(t_person* self, int id, int age) {
-    self->id = id;
-    self->age = age;
-}
-
-static bool Person__new__(int argc, py_Ref argv) {
-    t_person* ptr = py_newobject(py_retval(), py_totype(argv), 0, sizeof(t_person));
-    t_person__ctor(ptr, 0, 0); // init both to 0
-    return true;
-}
-
-static bool Person__init__(int argc, py_Ref argv) {
-    post("Person__init__ argc = %d", argc);
-    if (argc == 1) {
-        // do nothing
-    }
-    else if(argc == 3) {
-        t_person* ptr = py_touserdata(py_arg(0));
-        PY_CHECK_ARG_TYPE(1, tp_int);
-        py_i64 id = py_toint(py_arg(1));
-        PY_CHECK_ARG_TYPE(2, tp_int);
-        py_i64 age = py_toint(py_arg(2));
-        t_person__ctor(ptr, id, age);
-    } else {
-        return TypeError("Person__init__(): expected 0 or 2 arguments, got %d", argc - 1);
-    }
-    py_newnone(py_retval()); // return None
-    return true;
-}
-
-static bool Person__id(int argc, py_Ref argv) {
-    t_person* ptr = py_touserdata(py_arg(0));
-    py_newint(py_retval(), ptr->id);
-    return true;
-}
-
-static bool Person__age(int argc, py_Ref argv) {
-    t_person* ptr = py_touserdata(py_arg(0));
-    py_newint(py_retval(), ptr->age);
-    return true;
-}
-
-static bool Person__set_id(int argc, py_Ref argv) {
-    t_person* ptr = py_touserdata(py_arg(0));
-    if (argc == 2) {
-        ptr->id = py_toint(py_arg(1));
-        return true;
-    }
-    return TypeError("Person__set_id(): expected 1 arguments, got %d", argc - 1);
-}
-
-static bool Person__set_age(int argc, py_Ref argv) {
-    t_person* ptr = py_touserdata(py_arg(0));
-    if (argc == 2) {
-        ptr->age = py_toint(py_arg(1));
-        return true;
-    }
-    return TypeError("Person__set_age(): expected 1 arguments, got %d", argc - 1);
-}
-
-
 
 // ----------------------------------------------------------------------------
 // Forward declarations for global type variables
@@ -241,45 +172,52 @@ py_Type g_systhread_type = -1;
 py_Type g_sysmutex_type = -1;
 py_Type g_itm_type = -1;
 
-// Forward declarations for utility functions
-static bool py_to_atom(py_Ref py_val, t_atom* atom);
-static bool atom_to_py(t_atom* atom);
-
 
 
 // ----------------------------------------------------------------------------
 // Utility Functions - Python to Max conversions
 
-// Convert Python value to Atom
+// Convert a Python int, float, bool (0 or 1), str, Symbol or Atom to an atom.
 static bool py_to_atom(py_Ref py_val, t_atom* atom) {
     if (py_isint(py_val)) {
         atom_setlong(atom, py_toint(py_val));
-        return true;
     } else if (py_isfloat(py_val)) {
         atom_setfloat(atom, py_tofloat(py_val));
-        return true;
+    } else if (py_isbool(py_val)) {
+        atom_setlong(atom, py_tobool(py_val));
     } else if (py_isstr(py_val)) {
         atom_setsym(atom, gensym(py_tostr(py_val)));
-        return true;
+    } else if (py_istype(py_val, g_symbol_type)) {
+        atom_setsym(atom, ((SymbolObject*)py_touserdata(py_val))->sym);
+    } else if (py_istype(py_val, g_atom_type)) {
+        *atom = ((AtomObject*)py_touserdata(py_val))->atom;
+    } else {
+        return false;
     }
-    return false;
+    return true;
 }
 
-// Convert Atom to Python value (returns via py_retval)
-static bool atom_to_py(t_atom* atom) {
+// Convert an atom to a Python value in `out`; false if it has no Python form.
+static bool atom_to_ref(t_atom* atom, py_OutRef out) {
     switch (atom_gettype(atom)) {
         case A_LONG:
-            py_newint(py_retval(), atom_getlong(atom));
+            py_newint(out, atom_getlong(atom));
             return true;
         case A_FLOAT:
-            py_newfloat(py_retval(), atom_getfloat(atom));
+            py_newfloat(out, atom_getfloat(atom));
             return true;
         case A_SYM:
-            py_newstr(py_retval(), atom_getsym(atom)->s_name);
+            py_newstr(out, atom_getsym(atom)->s_name);
             return true;
         default:
             return false;
     }
+}
+
+// As atom_to_ref, into py_retval(). Not for list items: when the list is
+// itself in py_retval(), this overwrites it.
+static bool atom_to_py(t_atom* atom) {
+    return atom_to_ref(atom, py_retval());
 }
 
 // ----------------------------------------------------------------------------
@@ -308,7 +246,7 @@ static bool api_atom_getlong(int argc, py_Ref argv) {
     PY_CHECK_ARGC(1);
 
     // Check if argument is an Atom
-    if (g_atom_type < 0 || !py_checktype(py_arg(0), g_atom_type)) {
+    if (!py_istype(py_arg(0), g_atom_type)) {
         return TypeError("atom_getlong() requires an Atom object");
     }
 
@@ -322,7 +260,7 @@ static bool api_atom_getfloat(int argc, py_Ref argv) {
     PY_CHECK_ARGC(1);
 
     // Check if argument is an Atom
-    if (g_atom_type < 0 || !py_checktype(py_arg(0), g_atom_type)) {
+    if (!py_istype(py_arg(0), g_atom_type)) {
         return TypeError("atom_getfloat() requires an Atom object");
     }
 
@@ -336,7 +274,7 @@ static bool api_atom_getsym(int argc, py_Ref argv) {
     PY_CHECK_ARGC(1);
 
     // Check if argument is an Atom
-    if (g_atom_type < 0 || !py_checktype(py_arg(0), g_atom_type)) {
+    if (!py_istype(py_arg(0), g_atom_type)) {
         return TypeError("atom_getsym() requires an Atom object");
     }
 
@@ -355,28 +293,6 @@ static bool api_atom_getsym(int argc, py_Ref argv) {
 }
 
 // ----------------------------------------------------------------------------
-// utils
-
-static bool print_args(int argc, py_Ref argv) {
-    py_ObjectRef tuple_item;
-    py_i64 long_item;
-    py_TValue* args = py_tuple_data(argv);
-    int tuple_len = py_tuple_len(argv);
-    post("tuple_len: %d", tuple_len);
-    PY_CHECK_ARGC(1); // 1 arg: `*args` tuple
-    PY_CHECK_ARG_TYPE(0, tp_tuple);
-    for(int i = 0; i < tuple_len; i++) {
-        tuple_item = py_tuple_getitem(py_arg(0), i);
-        long_item = py_toint(tuple_item);
-        post("%d: %d", i, (int)long_item);
-    }
-    py_newnone(py_retval());
-    return true;
-}
-
-
-
-// ----------------------------------------------------------------------------
 // Atom parsing functions
 
 // Module-level parse function
@@ -393,12 +309,11 @@ static bool api_parse(int argc, py_Ref argv) {
 
     if (err != MAX_ERR_NONE) {
         if (av) sysmem_freeptr(av);
-        py_newstr(py_retval(), "Failed to parse string");
-        return false;
+        return RuntimeError("Failed to parse string");
     }
 
     // Create AtomArray to hold result
-    py_newobject(py_retval(), g_atomarray_type, 0, sizeof(AtomArrayObject));
+    py_newobject(py_retval(), g_atomarray_type, 1, sizeof(AtomArrayObject));
     AtomArrayObject* arr_obj = (AtomArrayObject*)py_touserdata(py_retval());
 
     // Create atomarray and copy atoms
@@ -425,12 +340,11 @@ static bool AtomArray_from_parse(int argc, py_Ref argv) {
 
     if (err != MAX_ERR_NONE) {
         if (av) sysmem_freeptr(av);
-        py_newstr(py_retval(), "Failed to parse string");
-        return false;
+        return RuntimeError("Failed to parse string");
     }
 
     // Create AtomArray to hold result
-    py_newobject(py_retval(), g_atomarray_type, 0, sizeof(AtomArrayObject));
+    py_newobject(py_retval(), g_atomarray_type, 1, sizeof(AtomArrayObject));
     AtomArrayObject* arr_obj = (AtomArrayObject*)py_touserdata(py_retval());
 
     // Create atomarray and copy atoms
@@ -480,8 +394,7 @@ static bool api_object_unregister(int argc, py_Ref argv) {
     t_max_err err = object_unregister(obj);
 
     if (err != MAX_ERR_NONE) {
-        py_newstr(py_retval(), "Failed to unregister object");
-        return false;
+        return RuntimeError("Failed to unregister object");
     }
 
     py_newnone(py_retval());
@@ -583,8 +496,7 @@ static bool api_object_detach(int argc, py_Ref argv) {
     t_max_err err = object_detach(ns, name, client);
 
     if (err != MAX_ERR_NONE) {
-        py_newstr(py_retval(), "Failed to detach from object");
-        return false;
+        return RuntimeError("Failed to detach from object");
     }
 
     py_newnone(py_retval());
@@ -606,8 +518,7 @@ static bool api_object_attach_byptr(int argc, py_Ref argv) {
     t_max_err err = object_attach_byptr(client, registered_obj);
 
     if (err != MAX_ERR_NONE) {
-        py_newstr(py_retval(), "Failed to attach by pointer");
-        return false;
+        return RuntimeError("Failed to attach by pointer");
     }
 
     py_newnone(py_retval());
@@ -629,8 +540,7 @@ static bool api_object_detach_byptr(int argc, py_Ref argv) {
     t_max_err err = object_detach_byptr(client, registered_obj);
 
     if (err != MAX_ERR_NONE) {
-        py_newstr(py_retval(), "Failed to detach by pointer");
-        return false;
+        return RuntimeError("Failed to detach by pointer");
     }
 
     py_newnone(py_retval());
@@ -655,8 +565,7 @@ static bool api_object_notify(int argc, py_Ref argv) {
     t_max_err err = object_notify(obj, msg, data);
 
     if (err != MAX_ERR_NONE) {
-        py_newstr(py_retval(), "Failed to notify");
-        return false;
+        return RuntimeError("Failed to notify");
     }
 
     py_newnone(py_retval());
@@ -725,19 +634,17 @@ static bool api_atom_gettext(int argc, py_Ref argv) {
     // Get AtomArray
     py_Ref arr_ref = py_arg(0);
     if (py_typeof(arr_ref) != g_atomarray_type) {
-        py_newstr(py_retval(), "Argument must be AtomArray");
-        return false;
+        return TypeError("Argument must be AtomArray");
     }
 
-    AtomArrayObject* arr_obj = (AtomArrayObject*)py_touserdata(arr_ref);
-    if (arr_obj->atomarray == NULL) {
-        py_newstr(py_retval(), "AtomArray is null");
+    t_atomarray* aa = atomarray_live(arr_ref);
+    if (!aa) {
         return false;
     }
 
     long ac;
     t_atom* av;
-    atomarray_getatoms(arr_obj->atomarray, &ac, &av);
+    atomarray_getatoms(aa, &ac, &av);
 
     // Convert to text
     long textsize = 0;
@@ -781,17 +688,35 @@ static bool external_decorator(int argc, py_Ref argv) {
 }
 
 // ----------------------------------------------------------------------------
+// pocketpy's builtin exit() calls C exit(), which would quit Max.
+static bool api_exit(int argc, py_Ref argv)
+{
+    if (argc > 1) {
+        return TypeError("exit() takes at most 1 argument");
+    }
+    int code = 0;
+    if (argc == 1) {
+        PY_CHECK_ARG_TYPE(0, tp_int);
+        code = (int)py_toint(py_arg(0));
+    }
+    return py_exception(tp_SystemExit, "%d", code);
+}
+
+// ----------------------------------------------------------------------------
 // initialize
 
-bool api_module_initialize(void) {
+// class_name: the external's Max class.
+bool api_module_initialize(const char* class_name) {
     py_GlobalRef mod = py_newmodule("api");
+
+    g_owner_class = gensym(class_name);
+    systhread_mutex_new(&g_buffers_mutex, SYSTHREAD_MUTEX_RECURSIVE);
+
+    py_bindfunc(py_getmodule("builtins"), "exit", api_exit);
 
     // Basic Max console functions
     py_bindfunc(mod, "post", api_post);
     py_bindfunc(mod, "error", api_error);
-
-    // Utility functions
-    py_bind(mod, "print_args(*args)", print_args);
 
     // Symbol type
     g_symbol_type = py_newtype("Symbol", tp_object, mod, NULL);
@@ -864,6 +789,7 @@ bool api_module_initialize(void) {
     py_bindmethod(g_outlet_type, "__new__", Outlet__new__);
     py_bindmethod(g_outlet_type, "__init__", Outlet__init__);
     py_bindmethod(g_outlet_type, "__repr__", Outlet__repr__);
+    py_bindmethod(g_outlet_type, "wrap", Outlet_wrap);
     py_bindmethod(g_outlet_type, "bang", Outlet_bang);
     py_bindmethod(g_outlet_type, "int", Outlet_int);
     py_bindmethod(g_outlet_type, "float", Outlet_float);
@@ -912,6 +838,8 @@ bool api_module_initialize(void) {
     py_bindmethod(g_buffer_type, "getfilename", Buffer_getfilename);
     py_bindmethod(g_buffer_type, "peek", Buffer_peek);
     py_bindmethod(g_buffer_type, "poke", Buffer_poke);
+    py_bind(py_tpobject(g_buffer_type), "read(self, start=0, count=None, channel=0)", Buffer_read);
+    py_bind(py_tpobject(g_buffer_type), "write(self, values, start=0, channel=0)", Buffer_write);
     py_bindmethod(g_buffer_type, "is_null", Buffer_is_null);
     py_bindmethod(g_buffer_type, "pointer", Buffer_pointer);
 
@@ -954,6 +882,9 @@ bool api_module_initialize(void) {
     py_bindmethod(g_dictionary_type, "read", Dictionary_read);
     py_bindmethod(g_dictionary_type, "write", Dictionary_write);
     py_bindmethod(g_dictionary_type, "dump", Dictionary_dump);
+    py_bindmethod(g_dictionary_type, "to_dict", Dictionary_to_dict);
+    py_bindmethod(g_dictionary_type, "update", Dictionary_update);
+    py_bindproperty(g_dictionary_type, "name", Dictionary_get_name, NULL);
 
     // Object type
     g_object_type = py_newtype("Object", tp_object, mod, (py_Dtor)Object__del__);
@@ -983,6 +914,7 @@ bool api_module_initialize(void) {
     py_bindmethod(g_box_type, "get_rect", Box_get_rect);
     py_bindmethod(g_box_type, "set_rect", Box_set_rect);
     py_bindmethod(g_box_type, "pointer", Box_pointer);
+    py_bindproperty(g_box_type, "varname", Box_get_varname, Box_set_varname);
 
     // Patcher type
     g_patcher_type = py_newtype("Patcher", tp_object, mod, (py_Dtor)Patcher__del__);
@@ -1004,6 +936,9 @@ bool api_module_initialize(void) {
     py_bindmethod(g_patcher_type, "get_toppatcher", Patcher_get_toppatcher);
     py_bindmethod(g_patcher_type, "set_dirty", Patcher_set_dirty);
     py_bindmethod(g_patcher_type, "count", Patcher_count);
+    py_bindmethod(g_patcher_type, "connect", Patcher_connect);
+    py_bindmethod(g_patcher_type, "disconnect", Patcher_disconnect);
+    py_bindmethod(g_patcher_type, "find", Patcher_find);
     py_bindmethod(g_patcher_type, "pointer", Patcher_pointer);
     py_bindmethod(g_patcher_type, "get_firstline", Patcher_get_firstline);
     py_bindmethod(g_patcher_type, "get_name", Patcher_get_name);
@@ -1122,42 +1057,27 @@ bool api_module_initialize(void) {
     py_bindfunc(mod, "sysfile_readtextfile", api_sysfile_readtextfile);
     py_bindfunc(mod, "path_deletefile", api_path_deletefile);
 
-    // Path constants
-    py_Ref r0 = py_getreg(0);
-
-    // Path styles
-    py_newint(r0, PATH_STYLE_MAX);
-    py_setglobal(py_name("PATH_STYLE_MAX"), r0);
-    py_newint(r0, PATH_STYLE_NATIVE);
-    py_setglobal(py_name("PATH_STYLE_NATIVE"), r0);
-    py_newint(r0, PATH_STYLE_SLASH);
-    py_setglobal(py_name("PATH_STYLE_SLASH"), r0);
-
-    // Path types
-    py_newint(r0, PATH_TYPE_ABSOLUTE);
-    py_setglobal(py_name("PATH_TYPE_ABSOLUTE"), r0);
-    py_newint(r0, PATH_TYPE_RELATIVE);
-    py_setglobal(py_name("PATH_TYPE_RELATIVE"), r0);
-    py_newint(r0, PATH_TYPE_BOOT);
-    py_setglobal(py_name("PATH_TYPE_BOOT"), r0);
-    py_newint(r0, PATH_TYPE_PATH);
-    py_setglobal(py_name("PATH_TYPE_PATH"), r0);
-
-    // File permissions
-    py_newint(r0, PATH_READ_PERM);
-    py_setglobal(py_name("PATH_READ_PERM"), r0);
-    py_newint(r0, PATH_WRITE_PERM);
-    py_setglobal(py_name("PATH_WRITE_PERM"), r0);
-    py_newint(r0, PATH_RW_PERM);
-    py_setglobal(py_name("PATH_RW_PERM"), r0);
-
-    // File position modes
-    py_newint(r0, SYSFILE_ATMARK);
-    py_setglobal(py_name("SYSFILE_ATMARK"), r0);
-    py_newint(r0, SYSFILE_FROMSTART);
-    py_setglobal(py_name("SYSFILE_FROMSTART"), r0);
-    py_newint(r0, SYSFILE_FROMLEOF);
-    py_setglobal(py_name("SYSFILE_FROMLEOF"), r0);
+    // Path constants: styles, types, file permissions, file position modes
+    static const struct { const char* name; py_i64 value; } constants[] = {
+        {"PATH_STYLE_MAX", PATH_STYLE_MAX},
+        {"PATH_STYLE_NATIVE", PATH_STYLE_NATIVE},
+        {"PATH_STYLE_SLASH", PATH_STYLE_SLASH},
+        {"PATH_TYPE_ABSOLUTE", PATH_TYPE_ABSOLUTE},
+        {"PATH_TYPE_RELATIVE", PATH_TYPE_RELATIVE},
+        {"PATH_TYPE_BOOT", PATH_TYPE_BOOT},
+        {"PATH_TYPE_PATH", PATH_TYPE_PATH},
+        {"PATH_READ_PERM", PATH_READ_PERM},
+        {"PATH_WRITE_PERM", PATH_WRITE_PERM},
+        {"PATH_RW_PERM", PATH_RW_PERM},
+        {"SYSFILE_ATMARK", SYSFILE_ATMARK},
+        {"SYSFILE_FROMSTART", SYSFILE_FROMSTART},
+        {"SYSFILE_FROMLEOF", SYSFILE_FROMLEOF},
+    };
+    for (size_t i = 0; i < sizeof(constants) / sizeof(constants[0]); i++) {
+        py_Ref r0 = py_getreg(0);
+        py_newint(r0, constants[i].value);
+        py_setdict(mod, py_name(constants[i].name), r0);
+    }
 
     // Database type
     g_database_type = py_newtype("Database", tp_object, mod, (py_Dtor)Database__del__);
@@ -1195,6 +1115,7 @@ bool api_module_initialize(void) {
 
     // External type - wrapper for pktpy external object
     g_pyexternal_type = py_newtype("External", tp_object, mod, NULL);
+    py_bindfunc(mod, "this", api_this);
     py_bindmethod(g_pyexternal_type, "__new__", External__new__);
     py_bindmethod(g_pyexternal_type, "__init__", External__init__);
     py_bindmethod(g_pyexternal_type, "__str__", External__str__);
@@ -1206,6 +1127,7 @@ bool api_module_initialize(void) {
     py_bindmethod(g_pyexternal_type, "get_outlet_right", External_get_outlet_right);
     py_bindmethod(g_pyexternal_type, "get_owner", External_get_owner);
     py_bindmethod(g_pyexternal_type, "get_patcher", External_get_patcher);
+    py_bindmethod(g_pyexternal_type, "get_box", External_get_box);
     py_bindmethod(g_pyexternal_type, "get_name", External_get_name);
     py_bindmethod(g_pyexternal_type, "post", External_post);
     py_bindmethod(g_pyexternal_type, "bang_left", External_bang_left);
@@ -1258,6 +1180,7 @@ bool api_module_initialize(void) {
     py_bindmethod(g_itm_type, "mstosamps", ITM_mstosamps);
     py_bindmethod(g_itm_type, "sampstoms", ITM_sampstoms);
     py_bindmethod(g_itm_type, "bbutoticsk", ITM_bbutoticsk);
+    py_bindmethod(g_itm_type, "bbutoticks", ITM_bbutoticsk);
     py_bindmethod(g_itm_type, "tickstobbu", ITM_tickstobbu);
     py_bindmethod(g_itm_type, "pause", ITM_pause);
     py_bindmethod(g_itm_type, "resume", ITM_resume);
@@ -1270,6 +1193,11 @@ bool api_module_initialize(void) {
     py_bindmethod(g_itm_type, "is_valid", ITM_is_valid);
 
     // ITM module-level functions
+    py_bindproperty(g_itm_type, "tempo", ITM_get_tempo, ITM_set_tempo);
+    py_bindfunc(mod, "clock_getftime", clock_getftime_func);
+    py_bindfunc(mod, "sys_getsr", sys_getsr_func);
+    py_bindfunc(mod, "sys_getblksize", sys_getblksize_func);
+    py_bindfunc(mod, "sys_getdspstate", sys_getdspstate_func);
     py_bindfunc(mod, "itm_getglobal", itm_getglobal_func);
     py_bindfunc(mod, "itm_setresolution", itm_setresolution_func);
     py_bindfunc(mod, "itm_getresolution", itm_getresolution_func);
@@ -1282,6 +1210,7 @@ bool api_module_initialize(void) {
 
     // Message sending module-level functions
     py_bindfunc(mod, "typedmess", typedmess_func);
+    py_bindfunc(mod, "send", send_func);
     py_bindfunc(mod, "send_message", send_message_func);
     py_bindfunc(mod, "send_bang", send_bang_func);
     py_bindfunc(mod, "send_int", send_int_func);
@@ -1289,13 +1218,6 @@ bool api_module_initialize(void) {
     py_bindfunc(mod, "send_symbol", send_symbol_func);
     py_bindfunc(mod, "send_list", send_list_func);
     py_bindfunc(mod, "send_anything", send_anything_func);
-
-    // Person type (demo code)
-    py_Type person_type = py_newtype("Person", tp_object, mod, NULL);
-    py_bindmethod(person_type, "__new__", Person__new__);
-    py_bindmethod(person_type, "__init__", Person__init__);
-    py_bindproperty(person_type, "id", Person__id, Person__set_id);
-    py_bindproperty(person_type, "age", Person__age, Person__set_age);
 
     // @external decorator (reserved for future use)
     py_bindfunc(mod, "external", external_decorator);

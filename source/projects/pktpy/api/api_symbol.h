@@ -67,7 +67,7 @@ static bool Symbol__eq__(int argc, py_Ref argv) {
     SymbolObject* self = py_touserdata(py_arg(0));
 
     // Compare with another Symbol
-    if (py_checktype(py_arg(1), py_totype(py_arg(0)))) {
+    if (py_istype(py_arg(1), g_symbol_type)) {
         SymbolObject* other = py_touserdata(py_arg(1));
         py_newbool(py_retval(), self->sym == other->sym);
         return true;

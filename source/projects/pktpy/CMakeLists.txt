@@ -60,6 +60,25 @@ target_include_directories(pktpy_deferred_test PRIVATE ${CMAKE_CURRENT_SOURCE_DI
 target_link_libraries(pktpy_deferred_test PRIVATE pocketpy)
 add_test(NAME pktpy_deferred_test COMMAND pktpy_deferred_test)
 
+# The api module against fake Max functions. It has its own pocketpy, built with
+# assertions and AddressSanitizer: the release library hides wrong return
+# statuses and missing exceptions. Not on Windows: the fakes are untested with
+# the SDK's import declarations.
+if (NOT WIN32)
+    file(GLOB_RECURSE POCKETPY_CHECKED_SRC ${THIRDPARTY_DEPS}/pocketpy/src/*.c)
+    add_executable(pktpy_api_test EXCLUDE_FROM_ALL
+        tests/api_test.c tests/api_test_stubs.c deferred.c ${POCKETPY_CHECKED_SRC})
+    target_include_directories(pktpy_api_test PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR} ${THIRDPARTY_DEPS}/pocketpy/include
+        ${MAX_SDK_INCLUDES} ${MAX_SDK_MSP_INCLUDES} ${MAX_SDK_JIT_INCLUDES})
+    target_compile_definitions(pktpy_api_test PRIVATE
+        PK_ENABLE_OS=1 PK_ENABLE_THREADS=1 PK_ENABLE_DETERMINISM=1
+        PK_ENABLE_WATCHDOG=0 PK_ENABLE_CUSTOM_SNAME=0 PK_ENABLE_DLL=1)
+    target_compile_options(pktpy_api_test PRIVATE -UNDEBUG -O1 -g -w -fsanitize=address)
+    target_link_options(pktpy_api_test PRIVATE -fsanitize=address)
+    add_test(NAME pktpy_api_test COMMAND pktpy_api_test)
+endif ()
+
 if (APPLE)
     # Export only the entry point: pocketpy's symbols stay private.
     target_link_libraries(${PROJECT_NAME} PRIVATE "-Wl,-exported_symbol,_ext_main")

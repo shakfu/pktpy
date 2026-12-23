@@ -18,7 +18,7 @@ build: clean
 
 test:
 	@cmake -S . -B build && \
-		cmake --build build --config Release --target pktpy_code_tests pktpy_repl_test pktpy_convert_test pktpy_deferred_test pktpy_ext_call_test && \
+		cmake --build build --config Release --target pktpy_code_tests pktpy_repl_test pktpy_convert_test pktpy_deferred_test pktpy_api_test pktpy_ext_call_test -j 6 && \
 		cd build && ctest -C Release --output-on-failure && \
 		cd .. && PYTHONDONTWRITEBYTECODE=1 uv run --no-project --with pytest -- \
 			python -m pytest -q -p no:cacheprovider source/scripts/tests

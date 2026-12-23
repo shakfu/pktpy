@@ -7,39 +7,55 @@
 #include "api_common.h"
 #include "api_atom.h"
 
-// Forward declarations for utility functions
-static bool py_to_atom(py_Ref py_val, t_atom* atom);
-static bool atom_to_py(t_atom* atom);
-
 // ----------------------------------------------------------------------------
-// AtomArray wrapper
+// AtomArray wrapper. If a Dictionary owns the atomarray, slot 0 holds it and
+// `key` is the entry; methods get the atomarray from atomarray_live().
 
 typedef struct {
     t_atomarray* atomarray;
     bool owns_atomarray;  // Whether we should free it
+    t_symbol* key;        // Entry in the Dictionary
 } AtomArrayObject;
+
+// api_dictionary.h
+static bool dictionary_holds(py_Ref parent, t_symbol* key, t_object* child);
+static bool atoms_to_py(t_atomarray* aa, py_OutRef out, int depth);
+static bool atom_to_tree(t_atom* atom, py_OutRef out, int depth);
+
+// The atomarray. Raises and returns NULL if its Dictionary no longer holds it.
+static t_atomarray* atomarray_live(py_Ref ref) {
+    AtomArrayObject* obj = py_touserdata(ref);
+    if (!obj->owns_atomarray
+        && !dictionary_holds(py_getslot(ref, 0), obj->key, (t_object*)obj->atomarray)) {
+        RuntimeError("AtomArray was removed from its Dictionary");
+        return NULL;
+    }
+    return obj->atomarray;
+}
 
 static bool AtomArray__new__(int argc, py_Ref argv) {
     py_Type cls = py_totype(argv);
-    AtomArrayObject* obj = py_newobject(py_retval(), cls, 0, sizeof(AtomArrayObject));
+    AtomArrayObject* obj = py_newobject(py_retval(), cls, 1, sizeof(AtomArrayObject));
     obj->atomarray = atomarray_new(0, NULL);  // Empty array
     obj->owns_atomarray = true;
     return true;
 }
 
 static bool AtomArray__init__(int argc, py_Ref argv) {
-    AtomArrayObject* self = py_touserdata(py_arg(0));
+    t_atomarray* aa = atomarray_live(py_arg(0));
+    if (!aa) {
+        return false;
+    }
 
     if (argc == 1) {
         // AtomArray() - empty array (already created in __new__)
-        return true;
     } else if (argc == 2 && py_isinstance(py_arg(1), tp_list)) {
         // AtomArray([...]) - from Python list
         py_Ref list = py_arg(1);
         int list_len = py_list_len(list);
 
         // Allocate temporary atom array
-        t_atom* atoms = (t_atom*)sysmem_newptr(list_len * sizeof(t_atom));
+        t_atom* atoms = api_new_atoms(list_len);
         if (!atoms) {
             return RuntimeError("Failed to allocate memory for atoms");
         }
@@ -54,7 +70,7 @@ static bool AtomArray__init__(int argc, py_Ref argv) {
         }
 
         // Set atoms in atomarray
-        atomarray_setatoms(self->atomarray, list_len, atoms);
+        atomarray_setatoms(aa, list_len, atoms);
         sysmem_freeptr(atoms);
 
     } else {
@@ -76,9 +92,12 @@ static void AtomArray__del__(void* self) {
 
 static bool AtomArray__repr__(int argc, py_Ref argv) {
     PY_CHECK_ARGC(1);
-    AtomArrayObject* self = py_touserdata(py_arg(0));
+    t_atomarray* aa = atomarray_live(py_arg(0));
+    if (!aa) {
+        return false;
+    }
 
-    long ac = atomarray_getsize(self->atomarray);
+    long ac = atomarray_getsize(aa);
     char buf[256];
     snprintf(buf, sizeof(buf), "AtomArray(size=%ld)", ac);
     py_newstr(py_retval(), buf);
@@ -87,19 +106,25 @@ static bool AtomArray__repr__(int argc, py_Ref argv) {
 
 static bool AtomArray__len__(int argc, py_Ref argv) {
     PY_CHECK_ARGC(1);
-    AtomArrayObject* self = py_touserdata(py_arg(0));
-    t_atom_long size = atomarray_getsize(self->atomarray);
+    t_atomarray* aa = atomarray_live(py_arg(0));
+    if (!aa) {
+        return false;
+    }
+    t_atom_long size = atomarray_getsize(aa);
     py_newint(py_retval(), size);
     return true;
 }
 
 static bool AtomArray__getitem__(int argc, py_Ref argv) {
     PY_CHECK_ARGC(2);
-    AtomArrayObject* self = py_touserdata(py_arg(0));
+    t_atomarray* aa = atomarray_live(py_arg(0));
+    if (!aa) {
+        return false;
+    }
     PY_CHECK_ARG_TYPE(1, tp_int);
 
     py_i64 index = py_toint(py_arg(1));
-    long size = atomarray_getsize(self->atomarray);
+    long size = atomarray_getsize(aa);
 
     // Handle negative indices
     if (index < 0) {
@@ -112,9 +137,9 @@ static bool AtomArray__getitem__(int argc, py_Ref argv) {
 
     // Get atom at index
     t_atom a;
-    t_max_err err = atomarray_getindex(self->atomarray, index, &a);
+    t_max_err err = atomarray_getindex(aa, index, &a);
     if (err != MAX_ERR_NONE) {
-        return RuntimeError("Failed to get atom at index %lld", index);
+        return RuntimeError("Failed to get atom at index %i", index);
     }
 
     // Create Atom object wrapper
@@ -130,11 +155,14 @@ static bool AtomArray__getitem__(int argc, py_Ref argv) {
 
 static bool AtomArray__setitem__(int argc, py_Ref argv) {
     PY_CHECK_ARGC(3);
-    AtomArrayObject* self = py_touserdata(py_arg(0));
+    t_atomarray* aa = atomarray_live(py_arg(0));
+    if (!aa) {
+        return false;
+    }
     PY_CHECK_ARG_TYPE(1, tp_int);
 
     py_i64 index = py_toint(py_arg(1));
-    long size = atomarray_getsize(self->atomarray);
+    long size = atomarray_getsize(aa);
 
     // Handle negative indices
     if (index < 0) {
@@ -151,23 +179,14 @@ static bool AtomArray__setitem__(int argc, py_Ref argv) {
         return TypeError("Value cannot be converted to atom");
     }
 
-    // atomarray_setindex is not exported in Max SDK
-    // We need to rebuild the array to set an item
+    // getatoms returns the internal array, so this writes in place.
     long ac = 0;
     t_atom* av = NULL;
-    t_max_err err = atomarray_getatoms(self->atomarray, &ac, &av);
+    t_max_err err = atomarray_getatoms(aa, &ac, &av);
     if (err != MAX_ERR_NONE) {
         return RuntimeError("Failed to get atoms");
     }
-
-    // Modify the atom at index
     av[index] = a;
-
-    // Rebuild atomarray with modified atoms
-    err = atomarray_setatoms(self->atomarray, ac, av);
-    if (err != MAX_ERR_NONE) {
-        return RuntimeError("Failed to set atoms");
-    }
 
     py_newnone(py_retval());
     return true;
@@ -176,8 +195,11 @@ static bool AtomArray__setitem__(int argc, py_Ref argv) {
 // Method: getsize()
 static bool AtomArray_getsize(int argc, py_Ref argv) {
     PY_CHECK_ARGC(1);
-    AtomArrayObject* self = py_touserdata(py_arg(0));
-    t_atom_long size = atomarray_getsize(self->atomarray);
+    t_atomarray* aa = atomarray_live(py_arg(0));
+    if (!aa) {
+        return false;
+    }
+    t_atom_long size = atomarray_getsize(aa);
     py_newint(py_retval(), size);
     return true;
 }
@@ -185,20 +207,19 @@ static bool AtomArray_getsize(int argc, py_Ref argv) {
 // Method: append(atom or value)
 static bool AtomArray_append(int argc, py_Ref argv) {
     PY_CHECK_ARGC(2);
-    AtomArrayObject* self = py_touserdata(py_arg(0));
+    t_atomarray* aa = atomarray_live(py_arg(0));
+    if (!aa) {
+        return false;
+    }
 
     t_atom a;
     py_Ref value = py_arg(1);
 
-    // Check if it's an Atom object
-    if (g_atom_type >= 0 && py_checktype(value, g_atom_type)) {
-        AtomObject* atom_obj = py_touserdata(value);
-        a = atom_obj->atom;
-    } else if (!py_to_atom(value, &a)) {
+    if (!py_to_atom(value, &a)) {
         return TypeError("Value cannot be converted to atom");
     }
 
-    atomarray_appendatom(self->atomarray, &a);
+    atomarray_appendatom(aa, &a);
     py_newnone(py_retval());
     return true;
 }
@@ -206,8 +227,11 @@ static bool AtomArray_append(int argc, py_Ref argv) {
 // Method: clear()
 static bool AtomArray_clear(int argc, py_Ref argv) {
     PY_CHECK_ARGC(1);
-    AtomArrayObject* self = py_touserdata(py_arg(0));
-    atomarray_clear(self->atomarray);
+    t_atomarray* aa = atomarray_live(py_arg(0));
+    if (!aa) {
+        return false;
+    }
+    atomarray_clear(aa);
     py_newnone(py_retval());
     return true;
 }
@@ -215,37 +239,30 @@ static bool AtomArray_clear(int argc, py_Ref argv) {
 // Method: to_list() - Convert to Python list
 static bool AtomArray_to_list(int argc, py_Ref argv) {
     PY_CHECK_ARGC(1);
-    AtomArrayObject* self = py_touserdata(py_arg(0));
-
-    long ac = 0;
-    t_atom* av = NULL;
-
-    t_max_err err = atomarray_getatoms(self->atomarray, &ac, &av);
-    if (err != MAX_ERR_NONE) {
-        return RuntimeError("Failed to get atoms from atomarray");
+    t_atomarray* aa = atomarray_live(py_arg(0));
+    if (!aa) {
+        return false;
     }
 
-    // Create Python list
-    py_newlistn(py_retval(), ac);
-
-    for (int i = 0; i < ac; i++) {
-        py_Ref item = py_list_getitem(py_retval(), i);
-        if (!atom_to_py(&av[i])) {
-            return RuntimeError("Failed to convert atom %d to Python value", i);
-        }
-        // Copy retval to list item
-        py_assign(item, py_retval());
+    py_StackRef out = py_pushtmp();
+    py_newnone(out);
+    bool ok = atoms_to_py(aa, out, 0);
+    if (ok) {
+        py_assign(py_retval(), out);
     }
-
-    return true;
+    py_pop();
+    return ok;
 }
 
 // Method: duplicate() - Create a copy
 static bool AtomArray_duplicate(int argc, py_Ref argv) {
     PY_CHECK_ARGC(1);
-    AtomArrayObject* self = py_touserdata(py_arg(0));
+    t_atomarray* aa = atomarray_live(py_arg(0));
+    if (!aa) {
+        return false;
+    }
 
-    t_atomarray* dup = (t_atomarray*)atomarray_duplicate(self->atomarray);
+    t_atomarray* dup = (t_atomarray*)atomarray_clone(aa);
     if (!dup) {
         return RuntimeError("Failed to duplicate atomarray");
     }
@@ -255,7 +272,7 @@ static bool AtomArray_duplicate(int argc, py_Ref argv) {
         return RuntimeError("AtomArray type not initialized");
     }
 
-    AtomArrayObject* new_obj = py_newobject(py_retval(), g_atomarray_type, 0, sizeof(AtomArrayObject));
+    AtomArrayObject* new_obj = py_newobject(py_retval(), g_atomarray_type, 1, sizeof(AtomArrayObject));
     new_obj->atomarray = dup;
     new_obj->owns_atomarray = true;
 
@@ -265,23 +282,21 @@ static bool AtomArray_duplicate(int argc, py_Ref argv) {
 
 // AtomArray.to_ints() - Convert to Python list of integers
 static bool AtomArray_to_ints(int argc, py_Ref argv) {
-    PY_CHECK_ARGC(0);
-    AtomArrayObject* self = (AtomArrayObject*)py_touserdata(py_arg(0));
-
-    if (self->atomarray == NULL) {
-        py_newstr(py_retval(), "AtomArray is null");
+    PY_CHECK_ARGC(1);
+    t_atomarray* aa = atomarray_live(py_arg(0));
+    if (!aa) {
         return false;
     }
 
     long ac;
     t_atom* av;
-    atomarray_getatoms(self->atomarray, &ac, &av);
+    atomarray_getatoms(aa, &ac, &av);
 
     // Create Python list
     py_newlistn(py_retval(), ac);
 
     // Extract longs
-    t_atom_long* vals = (t_atom_long*)sysmem_newptr(ac * sizeof(t_atom_long));
+    t_atom_long* vals = (t_atom_long*)sysmem_newptr((ac ? ac : 1) * sizeof(t_atom_long));
     atom_getlong_array(ac, av, ac, vals);
 
     for (long i = 0; i < ac; i++) {
@@ -295,23 +310,21 @@ static bool AtomArray_to_ints(int argc, py_Ref argv) {
 
 // AtomArray.to_floats() - Convert to Python list of floats
 static bool AtomArray_to_floats(int argc, py_Ref argv) {
-    PY_CHECK_ARGC(0);
-    AtomArrayObject* self = (AtomArrayObject*)py_touserdata(py_arg(0));
-
-    if (self->atomarray == NULL) {
-        py_newstr(py_retval(), "AtomArray is null");
+    PY_CHECK_ARGC(1);
+    t_atomarray* aa = atomarray_live(py_arg(0));
+    if (!aa) {
         return false;
     }
 
     long ac;
     t_atom* av;
-    atomarray_getatoms(self->atomarray, &ac, &av);
+    atomarray_getatoms(aa, &ac, &av);
 
     // Create Python list
     py_newlistn(py_retval(), ac);
 
     // Extract doubles
-    double* vals = (double*)sysmem_newptr(ac * sizeof(double));
+    double* vals = (double*)sysmem_newptr((ac ? ac : 1) * sizeof(double));
     atom_getdouble_array(ac, av, ac, vals);
 
     for (long i = 0; i < ac; i++) {
@@ -325,23 +338,21 @@ static bool AtomArray_to_floats(int argc, py_Ref argv) {
 
 // AtomArray.to_symbols() - Convert to Python list of symbol strings
 static bool AtomArray_to_symbols(int argc, py_Ref argv) {
-    PY_CHECK_ARGC(0);
-    AtomArrayObject* self = (AtomArrayObject*)py_touserdata(py_arg(0));
-
-    if (self->atomarray == NULL) {
-        py_newstr(py_retval(), "AtomArray is null");
+    PY_CHECK_ARGC(1);
+    t_atomarray* aa = atomarray_live(py_arg(0));
+    if (!aa) {
         return false;
     }
 
     long ac;
     t_atom* av;
-    atomarray_getatoms(self->atomarray, &ac, &av);
+    atomarray_getatoms(aa, &ac, &av);
 
     // Create Python list
     py_newlistn(py_retval(), ac);
 
     // Extract symbols
-    t_symbol** vals = (t_symbol**)sysmem_newptr(ac * sizeof(t_symbol*));
+    t_symbol** vals = (t_symbol**)sysmem_newptr((ac ? ac : 1) * sizeof(t_symbol*));
     atom_getsym_array(ac, av, ac, vals);
 
     for (long i = 0; i < ac; i++) {
@@ -359,17 +370,15 @@ static bool AtomArray_to_symbols(int argc, py_Ref argv) {
 
 // AtomArray.to_text() - Convert to text string
 static bool AtomArray_to_text(int argc, py_Ref argv) {
-    PY_CHECK_ARGC(0);
-    AtomArrayObject* self = (AtomArrayObject*)py_touserdata(py_arg(0));
-
-    if (self->atomarray == NULL) {
-        py_newstr(py_retval(), "");
-        return true;
+    PY_CHECK_ARGC(1);
+    t_atomarray* aa = atomarray_live(py_arg(0));
+    if (!aa) {
+        return false;
     }
 
     long ac;
     t_atom* av;
-    atomarray_getatoms(self->atomarray, &ac, &av);
+    atomarray_getatoms(aa, &ac, &av);
 
     // Convert to text
     long textsize = 0;

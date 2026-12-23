@@ -333,5 +333,5 @@ The fix was verified by successfully:
 
 - pocketpy v2.0.8 source code: `source/thirdparty/pocketpy/`
 - pocketpy C API header: `include/pocketpy/pocketpy.h`
-- Working examples: `source/projects/pktpy/pktpy_api.h` (Person class)
+- Working examples: `source/projects/pktpy/api/api_symbol.h` (Symbol class)
 - Max SDK documentation: `source/max-sdk-base/`

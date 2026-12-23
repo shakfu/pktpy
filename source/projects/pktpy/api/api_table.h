@@ -58,6 +58,20 @@ static bool Table__repr__(int argc, py_Ref argv) {
     return true;
 }
 
+// Fetch the table again: the SDK says never to keep its storage across calls,
+// since the table may have been resized or freed. False if it is gone.
+static bool table_fetch(TableObject* self) {
+    if (!self->is_bound) {
+        return false;
+    }
+    if (table_get(self->name, &self->handle, &self->size) != 0 || !self->handle) {
+        self->is_bound = false;
+        self->handle = NULL;
+        self->size = 0;
+    }
+    return self->is_bound;
+}
+
 // Method: bind(name)
 // Bind to a named table object
 static bool Table_bind(int argc, py_Ref argv) {
@@ -118,7 +132,7 @@ static bool Table_get(int argc, py_Ref argv) {
     TableObject* self = py_touserdata(py_arg(0));
     PY_CHECK_ARG_TYPE(1, tp_int);
 
-    if (!self->is_bound || !self->handle) {
+    if (!table_fetch(self)) {
         return RuntimeError("Table not bound - call bind() first");
     }
 
@@ -126,7 +140,7 @@ static bool Table_get(int argc, py_Ref argv) {
 
     // Validate index
     if (index < 0 || index >= self->size) {
-        return IndexError("Table index out of range (0 to %ld)", self->size - 1);
+        return IndexError("Table index out of range (0 to %i)", (int64_t)(self->size - 1));
     }
 
     // Dereference handle to get array, then index into it
@@ -143,7 +157,7 @@ static bool Table_set(int argc, py_Ref argv) {
     PY_CHECK_ARG_TYPE(1, tp_int);
     PY_CHECK_ARG_TYPE(2, tp_int);
 
-    if (!self->is_bound || !self->handle) {
+    if (!table_fetch(self)) {
         return RuntimeError("Table not bound - call bind() first");
     }
 
@@ -152,7 +166,7 @@ static bool Table_set(int argc, py_Ref argv) {
 
     // Validate index
     if (index < 0 || index >= self->size) {
-        return IndexError("Table index out of range (0 to %ld)", self->size - 1);
+        return IndexError("Table index out of range (0 to %i)", (int64_t)(self->size - 1));
     }
 
     // Dereference handle to get array, then set value
@@ -171,7 +185,7 @@ static bool Table__len__(int argc, py_Ref argv) {
     PY_CHECK_ARGC(1);
     TableObject* self = py_touserdata(py_arg(0));
 
-    if (!self->is_bound) {
+    if (!table_fetch(self)) {
         return RuntimeError("Table not bound - call bind() first");
     }
 
@@ -197,7 +211,7 @@ static bool Table_size(int argc, py_Ref argv) {
     PY_CHECK_ARGC(1);
     TableObject* self = py_touserdata(py_arg(0));
 
-    if (!self->is_bound) {
+    if (!table_fetch(self)) {
         py_newint(py_retval(), 0);
         return true;
     }
@@ -236,7 +250,7 @@ static bool Table_to_list(int argc, py_Ref argv) {
     PY_CHECK_ARGC(1);
     TableObject* self = py_touserdata(py_arg(0));
 
-    if (!self->is_bound || !self->handle) {
+    if (!table_fetch(self)) {
         return RuntimeError("Table not bound - call bind() first");
     }
 
@@ -259,7 +273,7 @@ static bool Table_from_list(int argc, py_Ref argv) {
     TableObject* self = py_touserdata(py_arg(0));
     PY_CHECK_ARG_TYPE(1, tp_list);
 
-    if (!self->is_bound || !self->handle) {
+    if (!table_fetch(self)) {
         return RuntimeError("Table not bound - call bind() first");
     }
 
@@ -295,7 +309,7 @@ static bool Table_fill(int argc, py_Ref argv) {
     TableObject* self = py_touserdata(py_arg(0));
     PY_CHECK_ARG_TYPE(1, tp_int);
 
-    if (!self->is_bound || !self->handle) {
+    if (!table_fetch(self)) {
         return RuntimeError("Table not bound - call bind() first");
     }
 
@@ -321,7 +335,7 @@ static bool Table_copy_from(int argc, py_Ref argv) {
 
     TableObject* self = py_touserdata(py_arg(0));
 
-    if (!self->is_bound || !self->handle) {
+    if (!table_fetch(self)) {
         return RuntimeError("Destination table not bound");
     }
 
@@ -332,7 +346,7 @@ static bool Table_copy_from(int argc, py_Ref argv) {
 
     TableObject* src = py_touserdata(py_arg(1));
 
-    if (!src->is_bound || !src->handle) {
+    if (!table_fetch(src)) {
         return RuntimeError("Source table not bound");
     }
 
@@ -397,7 +411,7 @@ static bool Table_pointer(int argc, py_Ref argv) {
     PY_CHECK_ARGC(1);
     TableObject* self = py_touserdata(py_arg(0));
 
-    if (!self->is_bound || !self->handle) {
+    if (!table_fetch(self)) {
         py_newint(py_retval(), 0);
         return true;
     }

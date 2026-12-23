@@ -4,22 +4,86 @@
 #ifndef API_BUFFER_H
 #define API_BUFFER_H
 
+#include <limits.h>
+
 #include "api_common.h"
 
 
 // ----------------------------------------------------------------------------
 // Buffer wrapper - Wrapper for MSP buffer~ objects
 
-typedef struct {
+typedef struct BufferObject {
     t_buffer_ref* buffer_ref;
-    bool owns_ref;
+    t_object* owner;
+    struct BufferObject* next;  // in g_buffers, while buffer_ref is set
 } BufferObject;
+
+// A buffer_ref learns that its buffer~ was deleted or replaced only through its
+// owner's notify method, so each external forwards notifications to
+// buffers_notify() and calls buffers_release() when freed. The mutex is needed
+// because a buffer~ can notify from another thread. It is not held while a ref
+// is created or freed: those may take the buffer's own lock.
+static BufferObject* g_buffers = NULL;
+static t_systhread_mutex g_buffers_mutex = NULL;
+static t_symbol* g_owner_class = NULL;  // the external's class; set at init
+
+static void buffer_link(BufferObject* buf) {
+    systhread_mutex_lock(g_buffers_mutex);
+    buf->next = g_buffers;
+    g_buffers = buf;
+    systhread_mutex_unlock(g_buffers_mutex);
+}
+
+// Free the ref, if any.
+static void buffer_unref(BufferObject* buf) {
+    if (!buf->buffer_ref) {
+        return;
+    }
+    systhread_mutex_lock(g_buffers_mutex);
+    for (BufferObject** p = &g_buffers; *p; p = &(*p)->next) {
+        if (*p == buf) {
+            *p = buf->next;
+            break;
+        }
+    }
+    systhread_mutex_unlock(g_buffers_mutex);
+    object_free(buf->buffer_ref);
+    buf->buffer_ref = NULL;
+}
+
+// The external's notify method: pass it on to the refs `owner` owns.
+static t_max_err buffers_notify(void* owner, t_symbol* s, t_symbol* msg, void* sender, void* data) {
+    if (!g_buffers_mutex) {
+        return MAX_ERR_NONE;
+    }
+    systhread_mutex_lock(g_buffers_mutex);
+    for (BufferObject* buf = g_buffers; buf; buf = buf->next) {
+        if (buf->owner == owner) {
+            buffer_ref_notify(buf->buffer_ref, s, msg, sender, data);
+        }
+    }
+    systhread_mutex_unlock(g_buffers_mutex);
+    return MAX_ERR_NONE;
+}
+
+// Free the refs `owner` owns; their Buffers then raise. Main thread only, as
+// for every change to the list.
+static void buffers_release(void* owner) {
+    BufferObject* next;
+    for (BufferObject* buf = g_buffers; buf; buf = next) {
+        next = buf->next;
+        if (buf->owner == owner) {
+            buffer_unref(buf);
+        }
+    }
+}
 
 static bool Buffer__new__(int argc, py_Ref argv) {
     py_Type cls = py_totype(argv);
     BufferObject* wrapper = py_newobject(py_retval(), cls, 0, sizeof(BufferObject));
     wrapper->buffer_ref = NULL;
-    wrapper->owns_ref = false;
+    wrapper->owner = NULL;
+    wrapper->next = NULL;
     return true;
 }
 
@@ -30,11 +94,7 @@ static bool Buffer__init__(int argc, py_Ref argv) {
 }
 
 static void Buffer__del__(void* self) {
-    BufferObject* wrapper = (BufferObject*)self;
-    if (wrapper->owns_ref && wrapper->buffer_ref) {
-        object_free(wrapper->buffer_ref);
-        wrapper->buffer_ref = NULL;
-    }
+    buffer_unref((BufferObject*)self);
 }
 
 static bool Buffer__repr__(int argc, py_Ref argv) {
@@ -61,7 +121,8 @@ static bool Buffer__repr__(int argc, py_Ref argv) {
 }
 
 // Method: ref_new(owner_ptr, name)
-// Create a new buffer reference
+// Create a new buffer reference. The owner must be one of this external's
+// objects: no other class forwards notifications to it.
 static bool Buffer_ref_new(int argc, py_Ref argv) {
     PY_CHECK_ARGC(3);
     BufferObject* self = py_touserdata(py_arg(0));
@@ -74,13 +135,18 @@ static bool Buffer_ref_new(int argc, py_Ref argv) {
     t_object* owner = (t_object*)owner_ptr;
     t_symbol* name = gensym(name_str);
 
-    // Free existing ref if we own it
-    if (self->owns_ref && self->buffer_ref) {
-        object_free(self->buffer_ref);
+    if (!owner || object_classname(owner) != g_owner_class) {
+        return ValueError("ref_new(): owner must be a %s object, e.g. api.this().get_pointer()",
+                          g_owner_class->s_name);
     }
 
+    buffer_unref(self);
     self->buffer_ref = buffer_ref_new(owner, name);
-    self->owns_ref = true;
+    if (!self->buffer_ref) {
+        return RuntimeError("Failed to create buffer reference");
+    }
+    self->owner = owner;
+    buffer_link(self);
 
     py_newnone(py_retval());
     return true;
@@ -144,7 +210,7 @@ static bool Buffer_getobject(int argc, py_Ref argv) {
 }
 
 // Method: getinfo()
-// Get buffer information as dictionary
+// Returns [name, samples_ptr, frames, channels, size, samplerate, modtime]
 static bool Buffer_getinfo(int argc, py_Ref argv) {
     PY_CHECK_ARGC(1);
     BufferObject* self = py_touserdata(py_arg(0));
@@ -165,8 +231,7 @@ static bool Buffer_getinfo(int argc, py_Ref argv) {
         return RuntimeError("Failed to get buffer info");
     }
 
-    // Return as Python dict (using list for simplicity)
-    py_newlistn(py_retval(), 10);
+    py_newlistn(py_retval(), 7);
 
     py_Ref item0 = py_list_getitem(py_retval(), 0);
     py_newstr(item0, info.b_name ? info.b_name->s_name : "");
@@ -188,16 +253,6 @@ static bool Buffer_getinfo(int argc, py_Ref argv) {
 
     py_Ref item6 = py_list_getitem(py_retval(), 6);
     py_newint(item6, info.b_modtime);
-
-    // Add convenience fields
-    py_Ref item7 = py_list_getitem(py_retval(), 7);
-    py_newstr(item7, "name");
-
-    py_Ref item8 = py_list_getitem(py_retval(), 8);
-    py_newstr(item8, "frames");
-
-    py_Ref item9 = py_list_getitem(py_retval(), 9);
-    py_newstr(item9, "channels");
 
     return true;
 }
@@ -405,49 +460,59 @@ static bool Buffer_getfilename(int argc, py_Ref argv) {
     return true;
 }
 
+// Lock the samples for `channel`; NULL with an exception set on failure. The
+// info is read under the lock, so the buffer cannot be resized in between.
+// Release with buffer_unlocksamples(*obj).
+static float* buffer_open(py_Ref ref, py_i64 channel, t_buffer_obj** obj, t_buffer_info* info) {
+    BufferObject* self = py_touserdata(ref);
+    if (!self->buffer_ref) {
+        RuntimeError("Buffer reference is null");
+        return NULL;
+    }
+    *obj = buffer_ref_getobject(self->buffer_ref);
+    if (!*obj) {
+        RuntimeError("Buffer object does not exist");
+        return NULL;
+    }
+    float* samples = buffer_locksamples(*obj);
+    if (!samples) {
+        RuntimeError("Failed to lock buffer samples");
+        return NULL;
+    }
+    if (buffer_getinfo(*obj, info) != MAX_ERR_NONE) {
+        buffer_unlocksamples(*obj);
+        RuntimeError("Failed to get buffer info");
+        return NULL;
+    }
+    if (channel < 0 || channel >= info->b_nchans) {
+        buffer_unlocksamples(*obj);
+        IndexError("Channel index out of range");
+        return NULL;
+    }
+    return samples;
+}
+
 // Method: peek(frame, channel)
 // Read a single sample value
 static bool Buffer_peek(int argc, py_Ref argv) {
     PY_CHECK_ARGC(3);
-    BufferObject* self = py_touserdata(py_arg(0));
     PY_CHECK_ARG_TYPE(1, tp_int);  // frame
     PY_CHECK_ARG_TYPE(2, tp_int);  // channel
+    py_i64 frame = py_toint(py_arg(1));
+    py_i64 channel = py_toint(py_arg(2));
 
-    if (!self->buffer_ref) {
-        return RuntimeError("Buffer reference is null");
-    }
-
-    t_buffer_obj* obj = buffer_ref_getobject(self->buffer_ref);
-    if (!obj) {
-        return RuntimeError("Buffer object does not exist");
-    }
-
-    long frame = (long)py_toint(py_arg(1));
-    long channel = (long)py_toint(py_arg(2));
-
-    // Get buffer info
+    t_buffer_obj* obj;
     t_buffer_info info;
-    buffer_getinfo(obj, &info);
-
-    // Validate indices
-    if (frame < 0 || frame >= info.b_frames) {
+    float* samples = buffer_open(py_arg(0), channel, &obj, &info);
+    if (!samples) {
+        return false;
+    }
+    bool ok = frame >= 0 && frame < info.b_frames;
+    float value = ok ? samples[frame * info.b_nchans + channel] : 0;
+    buffer_unlocksamples(obj);
+    if (!ok) {
         return IndexError("Frame index out of range");
     }
-    if (channel < 0 || channel >= info.b_nchans) {
-        return IndexError("Channel index out of range");
-    }
-
-    // Lock and read
-    float* samples = buffer_locksamples(obj);
-    if (!samples) {
-        return RuntimeError("Failed to lock buffer samples");
-    }
-
-    // Calculate index (samples are interleaved)
-    long index = frame * info.b_nchans + channel;
-    float value = samples[index];
-
-    buffer_unlocksamples(obj);
 
     py_newfloat(py_retval(), value);
     return true;
@@ -457,46 +522,107 @@ static bool Buffer_peek(int argc, py_Ref argv) {
 // Write a single sample value
 static bool Buffer_poke(int argc, py_Ref argv) {
     PY_CHECK_ARGC(4);
-    BufferObject* self = py_touserdata(py_arg(0));
     PY_CHECK_ARG_TYPE(1, tp_int);    // frame
     PY_CHECK_ARG_TYPE(2, tp_int);    // channel
-    PY_CHECK_ARG_TYPE(3, tp_float);  // value
+    API_ARG_FLOAT(3, sample);
+    py_i64 frame = py_toint(py_arg(1));
+    py_i64 channel = py_toint(py_arg(2));
 
-    if (!self->buffer_ref) {
-        return RuntimeError("Buffer reference is null");
-    }
-
-    t_buffer_obj* obj = buffer_ref_getobject(self->buffer_ref);
-    if (!obj) {
-        return RuntimeError("Buffer object does not exist");
-    }
-
-    long frame = (long)py_toint(py_arg(1));
-    long channel = (long)py_toint(py_arg(2));
-    float value = (float)py_tofloat(py_arg(3));
-
-    // Get buffer info
+    t_buffer_obj* obj;
     t_buffer_info info;
-    buffer_getinfo(obj, &info);
-
-    // Validate indices
-    if (frame < 0 || frame >= info.b_frames) {
+    float* samples = buffer_open(py_arg(0), channel, &obj, &info);
+    if (!samples) {
+        return false;
+    }
+    bool ok = frame >= 0 && frame < info.b_frames;
+    if (ok) {
+        samples[frame * info.b_nchans + channel] = (float)sample;
+    }
+    buffer_unlocksamples(obj);
+    if (!ok) {
         return IndexError("Frame index out of range");
     }
-    if (channel < 0 || channel >= info.b_nchans) {
-        return IndexError("Channel index out of range");
-    }
+    buffer_setdirty(obj);
 
-    // Lock and write
-    float* samples = buffer_locksamples(obj);
+    py_newnone(py_retval());
+    return true;
+}
+
+// Method: read(start=0, count=None, channel=0)
+// One channel as a list of floats; count None reads to the end
+static bool Buffer_read(int argc, py_Ref argv) {
+    PY_CHECK_ARG_TYPE(1, tp_int);  // start
+    if (!py_isnone(py_arg(2))) {
+        PY_CHECK_ARG_TYPE(2, tp_int);  // count
+    }
+    PY_CHECK_ARG_TYPE(3, tp_int);  // channel
+    py_i64 start = py_toint(py_arg(1));
+    py_i64 channel = py_toint(py_arg(3));
+
+    t_buffer_obj* obj;
+    t_buffer_info info;
+    float* samples = buffer_open(py_arg(0), channel, &obj, &info);
     if (!samples) {
-        return RuntimeError("Failed to lock buffer samples");
+        return false;
+    }
+    py_i64 count = py_isnone(py_arg(2)) ? info.b_frames - start : py_toint(py_arg(2));
+    if (start < 0 || start > info.b_frames || count < 0 || count > info.b_frames - start
+        || count > INT_MAX) {
+        buffer_unlocksamples(obj);
+        return IndexError("Frame range out of range");
     }
 
-    // Calculate index (samples are interleaved)
-    long index = frame * info.b_nchans + channel;
-    samples[index] = value;
+    py_newlistn(py_retval(), (int)count);
+    py_Ref items = py_list_data(py_retval());
+    const float* src = samples + start * info.b_nchans + channel;
+    for (py_i64 i = 0; i < count; i++) {
+        py_newfloat(&items[i], src[i * info.b_nchans]);
+    }
+    buffer_unlocksamples(obj);
+    return true;
+}
 
+// Method: write(values, start=0, channel=0)
+// Write a list or tuple to one channel; writes nothing if it raises
+static bool Buffer_write(int argc, py_Ref argv) {
+    py_Ref values = py_arg(1);
+    PY_CHECK_ARG_TYPE(2, tp_int);  // start
+    PY_CHECK_ARG_TYPE(3, tp_int);  // channel
+    py_i64 start = py_toint(py_arg(2));
+    py_i64 channel = py_toint(py_arg(3));
+
+    int count;
+    py_Ref items;
+    if (py_islist(values)) {
+        count = py_list_len(values);
+        items = py_list_data(values);
+    } else if (py_istuple(values)) {
+        count = py_tuple_len(values);
+        items = py_tuple_data(values);
+    } else {
+        return TypeError("write(): expected list or tuple, got '%t'", py_typeof(values));
+    }
+    for (int i = 0; i < count; i++) {
+        if (!py_isfloat(&items[i]) && !py_isint(&items[i])) {
+            return TypeError("write(): expected int or float, got '%t'", py_typeof(&items[i]));
+        }
+    }
+
+    t_buffer_obj* obj;
+    t_buffer_info info;
+    float* samples = buffer_open(py_arg(0), channel, &obj, &info);
+    if (!samples) {
+        return false;
+    }
+    if (start < 0 || start > info.b_frames || count > info.b_frames - start) {
+        buffer_unlocksamples(obj);
+        return IndexError("Frame range out of range");
+    }
+    float* dst = samples + start * info.b_nchans + channel;
+    for (py_i64 i = 0; i < count; i++) {
+        py_Ref v = &items[i];
+        dst[i * info.b_nchans] = (float)(py_isint(v) ? (double)py_toint(v) : py_tofloat(v));
+    }
     buffer_unlocksamples(obj);
     buffer_setdirty(obj);
 

@@ -3,6 +3,7 @@ Test api.Dictionary
 """
 
 import api
+import gc
 
 
 def test_dictionary_creation():
@@ -192,3 +193,183 @@ def test_dictionary_with_atomarray():
     d["array"] = arr_copy
 
     assert len(d) == 1
+
+
+def test_dictionary_atomarray_edits_entry():
+    """A list comes back as an AtomArray that is the entry itself"""
+    d = api.Dictionary()
+    d["list"] = [1, 2]
+    d["list"].append(3)
+    assert d["list"].to_list() == [1, 2, 3]
+
+
+def test_dictionary_nested():
+    d = api.Dictionary()
+    d["sub"] = api.Dictionary()
+    d["sub"]["x"] = 1
+    d["sub"]["deep"] = api.Dictionary()
+    d["sub"]["deep"]["y"] = 2.5
+    assert d["sub"]["x"] == 1
+    assert d["sub"]["deep"]["y"] == 2.5
+
+
+def test_dictionary_child_outlives_parent_name():
+    """A child keeps its parent alive"""
+    d = api.Dictionary()
+    d["sub"] = api.Dictionary()
+    d["sub"]["x"] = 1
+    sub = d["sub"]
+    d = None
+    gc.collect()
+    assert sub["x"] == 1
+
+
+def test_dictionary_stale_children():
+    """A child raises once its entry is replaced, deleted or cleared"""
+    for remove in (lambda d: d.clear(),
+                   lambda d: (d.delete("sub"), d.delete("arr")),
+                   lambda d: (d.__setitem__("sub", 1), d.__setitem__("arr", 1))):
+        d = api.Dictionary()
+        d["sub"] = api.Dictionary()
+        d["arr"] = [1, 2]
+        sub, arr = d["sub"], d["arr"]
+        remove(d)
+        assert raises(RuntimeError, sub.keys)
+        assert raises(RuntimeError, arr.to_list)
+
+
+def test_dictionary_no_cycle():
+    d = api.Dictionary()
+    assert raises(ValueError, d.__setitem__, "self", d)
+    d["sub"] = api.Dictionary()
+    assert raises(ValueError, d["sub"].__setitem__, "up", d)
+
+
+def test_dictionary_missing_key():
+    d = api.Dictionary()
+    assert raises(KeyError, d.__getitem__, "missing")
+    assert raises(KeyError, d.getlong, "missing")
+
+
+def test_dictionary_file_roundtrip():
+    folder = temp_file("apitest_tmp.json")
+    d = api.Dictionary()
+    d["n"] = 42
+    d["name"] = "test"
+    d["list"] = [1, 2, 3]
+    d["sub"] = api.Dictionary()
+    d["sub"]["x"] = 1.5
+    d.write("apitest_tmp.json", folder)
+    back = api.Dictionary()
+    back.read("apitest_tmp.json", folder)
+    assert sorted(back.keys()) == ["list", "n", "name", "sub"]
+    assert back["n"] == 42 and back["name"] == "test"
+    assert back["list"].to_list() == [1, 2, 3]
+    assert back["sub"]["x"] == 1.5
+
+
+def test_dictionary_read_missing_file():
+    """A failed read raises and keeps the contents"""
+    d = api.Dictionary()
+    d["n"] = 1
+    assert raises(RuntimeError, d.read, "apitest_no_such_file.json", 0)
+    assert d["n"] == 1
+
+
+NESTED = {"i": 1, "f": 0.5, "s": "a b", "z": None, "one": [1], "none": [],
+          "list": [1, "x", None, [2, []], {"k": [3]}], "d": {"d": {"d": {}}}}
+
+
+def test_dictionary_convert():
+    d = api.Dictionary()
+    d["v"] = NESTED
+    assert d.to_dict() == {"v": NESTED}
+    assert d["v"]["list"].to_list() == NESTED["list"]
+    assert d["v"]["z"] is None
+    assert raises(TypeError, d.__setitem__, "v", {"bad": api})
+    assert d["v"].to_dict() == NESTED
+
+
+def test_dictionary_nested_copies_are_independent():
+    """Each copy frees its own children"""
+    d = api.Dictionary()
+    d["v"] = NESTED
+    copy = d["v"]["list"].duplicate()
+    e = api.Dictionary()
+    e["list"] = d["v"]["list"]
+    e.update({"sub": d})
+    d.clear()
+    d = None
+    gc.collect()
+    assert copy.to_list() == NESTED["list"]
+    assert e.to_dict() == {"list": NESTED["list"], "sub": {"v": NESTED}}
+    copy = None
+    gc.collect()
+    assert e["list"].to_list() == NESTED["list"]
+
+
+def test_dictionary_update_replaces():
+    """As dict.update: a nested dictionary is replaced, not merged"""
+    d = api.Dictionary()
+    d.update({"a": 1, "b": {"x": 1}})
+    d.update({"b": {"y": 2}, "c": [1]})
+    assert d.to_dict() == {"a": 1, "b": {"y": 2}, "c": [1]}
+    assert raises(TypeError, d.update, {"a": 2, "z": api})
+    assert d["a"] == 1
+
+
+def test_dictionary_cycle():
+    loop = []
+    loop.append(loop)
+    assert raises(ValueError, api.Dictionary().update, {"loop": loop})
+    loop.clear()
+
+
+def test_dictionary_named_with_dict_object():
+    """Reads and writes go to the same data as [dict]"""
+    box = make_box("dict apitest_dict1")
+    ptr = box.get_object().pointer()
+    d = api.Dictionary("apitest_dict1")
+    assert d.name == "apitest_dict1"
+    api.send_anything(ptr, "set", "from_max", 1, 2)
+    assert d["from_max"].to_list() == [1, 2]
+    d.update({"from_py": {"x": [1, {"y": "z"}]}})
+    api.send_anything(ptr, "replace", "from_py::w", 5)
+    assert d.to_dict()["from_py"] == {"x": [1, {"y": "z"}], "w": 5}
+    api.send_anything(ptr, "clear")
+    assert len(d) == 0
+    api.send_anything(ptr, "parse", '{"n": null, "a": [[1], {"b": 2}]}')
+    assert d.to_dict() == {"n": None, "a": [[1], {"b": 2}]}
+
+
+def test_dictionary_named_outlives_dict_object():
+    PATCHER.deleteobj(PATCHER.newobject("dict apitest_dict2"))
+    d = api.Dictionary("apitest_dict2")
+    d["x"] = 1
+    box = make_box("dict apitest_dict2")
+    api.send_anything(box.get_object().pointer(), "set", "y", 2)
+    assert d.to_dict() == {"x": 1, "y": 2}
+    PATCHER.deleteobj(box)
+    assert d.to_dict() == {"x": 1, "y": 2}
+
+
+def test_dictionary_named_released():
+    """The last holder frees it"""
+    d = api.Dictionary("apitest_dict3")
+    d["x"] = 1
+    d = None
+    gc.collect()
+    assert len(api.Dictionary("apitest_dict3")) == 0
+
+
+def test_dictionary_named_read():
+    """read() changes the contents for every holder"""
+    folder = temp_file("apitest_tmp.json")
+    d = api.Dictionary()
+    d.update(NESTED)
+    d.write("apitest_tmp.json", folder)
+    a = api.Dictionary("apitest_dict4")
+    b = api.Dictionary("apitest_dict4")
+    a["old"] = 1
+    a.read("apitest_tmp.json", folder)
+    assert b.to_dict() == NESTED

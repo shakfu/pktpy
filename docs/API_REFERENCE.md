@@ -310,8 +310,11 @@ Wrapper for Max's `t_dictionary` type. Dictionaries store key-value pairs where 
 #### Constructor
 
 ```python
-Dictionary()     # Create empty dictionary
+Dictionary()         # Create empty dictionary
+Dictionary("foo")    # Share the dictionary of [dict foo]
 ```
+
+`Dictionary(name)` creates the named dictionary if none exists, as `[dict foo]` does. It keeps the dictionary alive until Python frees the object.
 
 #### Magic Methods
 
@@ -336,6 +339,13 @@ Dictionary()     # Create empty dictionary
 **Modification:**
 - `delete(key)`: Remove entry by key
 - `clear()`: Remove all entries
+- `update(dict)`: Set every entry of a Python dict. Nested dictionaries are replaced, not merged. Sets nothing if a value cannot be stored.
+
+**Conversion:**
+- `to_dict()`: Returns the contents as a Python dict, with nested dicts and lists
+
+**Properties:**
+- `name`: The name given to the constructor, or None
 
 **File I/O:**
 - `read(filename, path)`: Load dictionary from JSON file
@@ -350,7 +360,9 @@ Dictionary values can be:
 - `int` → stored as long
 - `float` → stored as float
 - `str` → stored as string
-- `list` → stored as AtomArray (of convertible items)
+- `None` → stored as JSON null
+- `list`, `tuple` → stored as AtomArray; items can be any type listed here
+- `dict` → stored as nested dictionary; keys must be str
 - `api.Atom` → stored as atom
 - `api.Symbol` → stored as symbol
 - `api.AtomArray` → stored as atomarray (dictionary takes ownership)
@@ -424,6 +436,23 @@ arr = api.AtomArray([10, 20, 30])
 d["array"] = arr.duplicate()  # Duplicate first, as dict takes ownership
 ```
 
+**Sharing with `[dict]`:**
+
+```python
+d = api.Dictionary("score")          # same data as [dict score]
+d.update({"tempo": 120, "notes": [60, {"pitch": 62, "vel": 90}]})
+d.to_dict()["notes"][1]["pitch"]     # 62
+```
+
+Patch cords carry dictionaries as `dictionary <name>`. In a `pktpy_ext` script:
+
+```python
+def dictionary(self, name):          # receives one
+    d = api.Dictionary(name)
+    d["seen"] = 1
+    self._outlets[0].anything("dictionary", name)
+```
+
 **File Persistence:**
 
 ```python
@@ -488,14 +517,15 @@ When storing AtomArray or nested Dictionary objects, the parent dictionary takes
 arr = api.AtomArray([1, 2, 3])
 d = api.Dictionary()
 
-# After this, d owns arr - don't free arr separately
+# d now owns arr. arr still works and edits the entry.
 d["data"] = arr
+arr.append(4)
 
-# To keep using arr, duplicate it first:
-arr = api.AtomArray([1, 2, 3])
-d["data"] = arr.duplicate()
-# Now you can still use arr
+# To keep an independent copy, duplicate it first:
+d["copy"] = arr.duplicate()
 ```
+
+Once the entry is replaced, deleted or cleared, `arr` raises `RuntimeError`. The same applies to nested dictionaries. Storing an object that another entry already owns stores a copy. Storing a dictionary inside itself raises `ValueError`.
 
 ---
 
@@ -755,7 +785,9 @@ Hashtab()     # Create new empty hashtab
 Hashtab values can be:
 - `int` → stored as long
 - `float` → stored as float
-- `str` → stored as symbol
+- `str` → returned as str
+- `bool` → stored as 0 or 1
+- `Object` → returned as its pointer (int)
 
 #### Examples
 
@@ -1031,15 +1063,20 @@ Patcher()     # Create empty wrapper (null patcher)
 - `pointer()`: Returns raw pointer value as integer
 
 **Navigation:**
-- `get_firstobject()`: Get pointer to first box in patcher
-- `get_lastobject()`: Get pointer to last box in patcher
-- `get_parentpatcher()`: Get pointer to parent patcher
-- `get_toppatcher()`: Get pointer to top-level patcher
+- `get_firstobject()`, `get_lastobject()`: the first and last `api.Box`, or None
+- `find(varname)`: the `api.Box` with that scripting name, or None
+- `get_parentpatcher()`, `get_toppatcher()`: an `api.Patcher`, or None
 
 **Object Management:**
-- `newobject(classname)`: Create new object in patcher (returns box pointer)
-- `deleteobj(box_pointer)`: Delete object from patcher
+- `newobject(text)`: Create an object from its box text, e.g. `"pack 0 0"`. Returns an `api.Box`. `@varname` in the text does not work; set `box.varname`.
+- `deleteobj(box)`: Delete an `api.Box` from the patcher
 - `count()`: Returns number of objects in patcher
+
+**Patch Cords:**
+- `connect(src, outlet, dst, inlet)`: Connect two boxes of this patcher. Outlets and inlets count from 0. Does nothing if the cord exists.
+- `disconnect(src, outlet, dst, inlet)`: Remove a cord. Returns False if there was none.
+
+Both raise `IndexError` for an outlet or inlet the box does not have, and `ValueError` for a box that is not in this patcher.
 
 **Properties:**
 - `get_title()`: Get patcher window title
@@ -1048,8 +1085,8 @@ Patcher()     # Create empty wrapper (null patcher)
 - `set_rect(x, y, w, h)`: Set patcher window rect
 
 **State:**
-- `set_locked(locked)`: Lock (True) or unlock (False) patcher
-- `set_dirty(dirty)`: Mark patcher as modified (True) or clean (False)
+- `set_locked(locked)`: Lock (1) or unlock (0) patcher
+- `set_dirty(dirty)`: Mark patcher as modified (1) or clean (0). Scripted changes do not mark it.
 
 #### Examples
 
@@ -1076,10 +1113,8 @@ p = api.Patcher()
 p.wrap(patcher_pointer)
 
 # Get first box
-box_ptr = p.get_firstobject()
-if box_ptr != 0:
-    box = api.Box()
-    box.wrap(box_ptr)
+box = p.get_firstobject()
+if box is not None:
     name = box.classname()
     api.post(f"First object: {name}\n")
 
@@ -1088,20 +1123,21 @@ total = p.count()
 api.post(f"Total objects: {total}\n")
 ```
 
-**Creating and Deleting Objects:**
+**Creating and Connecting Objects:**
 
 ```python
+me = api.this()                  # the object running this code
 p = api.Patcher()
-p.wrap(patcher_pointer)
+p.wrap(me.get_patcher())
 
-# Create new object
-box_ptr = p.newobject("gate")
-if box_ptr != 0:
-    api.post("Created gate object\n")
+metro = p.newobject("metro 500")
+metro.set_rect(20, 300, 80, 22)
+metro.varname = "clock"
 
-    # Delete it
-    p.deleteobj(box_ptr)
-    api.post("Deleted gate object\n")
+p.connect(metro, 0, me.get_box(), 0)
+
+# Later, find it by name
+p.deleteobj(p.find("clock"))     # also removes its cords
 ```
 
 **Patcher Hierarchy:**
@@ -1111,18 +1147,14 @@ p = api.Patcher()
 p.wrap(patcher_pointer)
 
 # Get parent patcher
-parent_ptr = p.get_parentpatcher()
-if parent_ptr != 0:
-    parent = api.Patcher()
-    parent.wrap(parent_ptr)
+parent = p.get_parentpatcher()
+if parent is not None:
     title = parent.get_title()
     api.post(f"Parent: {title}\n")
 
 # Get top patcher
-top_ptr = p.get_toppatcher()
-if top_ptr != 0:
-    top = api.Patcher()
-    top.wrap(top_ptr)
+top = p.get_toppatcher()
+if top is not None:
     title = top.get_title()
     api.post(f"Top: {title}\n")
 ```
@@ -1154,15 +1186,15 @@ p = api.Patcher()
 p.wrap(patcher_pointer)
 
 # Lock patcher
-p.set_locked(True)
+p.set_locked(1)
 api.post("Patcher locked\n")
 
 # Unlock patcher
-p.set_locked(False)
+p.set_locked(0)
 api.post("Patcher unlocked\n")
 
 # Mark as modified
-p.set_dirty(True)
+p.set_dirty(1)
 ```
 
 #### Use Cases
@@ -1194,7 +1226,8 @@ Box()     # Create empty wrapper (null box)
 
 **Box Information:**
 - `classname()`: Returns box class name as string
-- `get_object()`: Get underlying t_object pointer (as integer)
+- `get_object()`: Get the object in the box, as an `api.Object`
+- `varname`: The scripting name, `""` if none. Can be set; Max changes a name already in use, e.g. to `osc[1]`.
 
 **Position and Size:**
 - `get_rect()`: Get box rect as [x, y, width, height]
@@ -1224,11 +1257,8 @@ b = api.Box()
 b.wrap(box_pointer)
 
 # Get underlying object
-obj_ptr = b.get_object()
-if obj_ptr != 0:
-    obj = api.Object()
-    obj.wrap(obj_ptr)
-
+obj = b.get_object()
+if not obj.is_null():
     # Access object attributes
     attrs = obj.attrnames()
     api.post(f"Object has {len(attrs)} attributes\n")
@@ -1315,6 +1345,78 @@ for attr in attrs:
 - **Object** represents the underlying Max object
 - Use `box.get_object()` to get the object pointer from a box
 - Use object wrapper for attributes/methods, box wrapper for position/size
+
+---
+
+### api.this()
+
+The `pktpy` or `pktpy_ext` object that is running the code, as an `api.External`.
+
+- `get_pointer()`: the object, for calls that take an owner pointer.
+- `get_patcher()`: its patcher as a pointer, or `None`.
+- `get_box()`: its `api.Box`, or `None`.
+
+```python
+me = api.this()
+patcher = api.Patcher()
+patcher.wrap(me.get_patcher())
+```
+
+It works while a message runs, and in a `pktpy_ext` script's top level and `__init__`. In an `api.Clock`, `api.Qelem` or `api.defer` callback it raises `RuntimeError`: save the result first. A saved result is invalid once its object is deleted.
+
+---
+
+### api.Buffer
+
+A reference to a `buffer~` by name. `ref_new(owner_ptr, name)` binds it; `owner_ptr` is the `pktpy` or `pktpy_ext` object that owns the reference, from `api.this().get_pointer()`; any other class raises `ValueError`. Once the `buffer~` or the owner is deleted, calls raise `RuntimeError`.
+
+- `read(start=0, count=None, channel=0)`: one channel as a list of floats. `count=None` reads to the end.
+- `write(values, start=0, channel=0)`: writes a list or tuple of numbers to one channel and marks the buffer changed.
+- `peek(frame, channel)`, `poke(frame, channel, value)`: one sample.
+- `getframecount()`, `getchannelcount()`, `getsamplerate()`, `exists()`
+
+A range outside the buffer raises `IndexError`: `write` does not resize the buffer. A `write` that raises changes nothing.
+
+```python
+buf = api.Buffer()
+buf.ref_new(api.this().get_pointer(), "mybuffer")
+samples = buf.read(channel=0)
+peak = max([abs(s) for s in samples])
+if peak > 0:
+    buf.write([s / peak for s in samples], channel=0)
+```
+
+Use `read` and `write` for ranges: `peek` and `poke` lock the buffer for each sample.
+
+---
+
+## Sending by Name
+
+### api.send(name, *args)
+
+Sends to every `[receive name]`. Also reaches other objects bound to a name, such as `dsp`. Returns False if nothing has that name.
+
+Arguments are read as a message box reads them:
+
+```python
+api.send("synth", 440)             # int
+api.send("synth", 1, 2.5, "a")     # list
+api.send("synth", "note", 60, 100) # message "note 60 100"
+api.send("synth")                  # bang
+api.send("dsp", "start")           # audio on, if the patch has signal objects
+```
+
+A single list, tuple or `AtomArray` gives its items.
+
+---
+
+## Transport, Scheduler and Audio State
+
+- `api.ITM().tempo`: tempo of the global transport in beats per minute. Can be set. `api.ITM(name)` is a named transport.
+- `api.clock_getftime()`: scheduler time in milliseconds
+- `api.sys_getsr()`: sample rate
+- `api.sys_getblksize()`: signal vector size
+- `api.sys_getdspstate()`: True if audio is on
 
 ---
 
@@ -1766,21 +1868,6 @@ Internal C utility to convert Python value to Max atom. Not directly accessible 
 ### atom_to_py(atom_ptr)
 
 Internal C utility to convert Max atom to Python value. Not directly accessible from Python.
-
----
-
-## Demo Types
-
-### api.Person
-
-Demo class showing how to wrap custom C structures. Not for production use.
-
-```python
-p = api.Person(1, 25)
-print(p.id)   # 1
-print(p.age)  # 25
-p.age = 30
-```
 
 ---
 

@@ -16,7 +16,7 @@
 
 - `api.SysThread.start()` raises `RuntimeError`. pocketpy runs only on Max's main thread; schedule work with `api.Clock` or `api.Qelem`.
 
-- `exit()` raises `SystemExit` instead of quitting Max. pocketpy's builtin called C `exit()`.
+- `exit()` raises `SystemExit` instead of quitting Max, in `pktpy` and `pktpy_ext`. pocketpy's builtin called C `exit()`.
 
 - `pktpy` posts its trace messages (conversion, import, exec, eval) only with `@debug 1`. The parameter and name posts at object creation are removed.
 
@@ -44,7 +44,35 @@
 
 - Regression patches in `patchers/tests/`: two instances, Overdrive, `api.Clock`, and a Clock free-versus-tick stress test.
 
+- `patchers/tests/test_api.maxpat` and `test_api_ext.maxpat` run `examples/tests/*.py` inside Max and show the totals. Most of the old test files only posted text; they now assert.
+
+- `pktpy_api_test`: tests `api` against fake Max functions, with pocketpy's assertions and AddressSanitizer on. Runs in `make test` and in macOS CI.
+
+- `pktpy_ext`: outlets send lists and messages: `self._outlets[0].list([1, 2])`, `.anything("note", 60, 100)`. `_outlets` is now a tuple of `api.Outlet`, replacing a separate class with only `int`, `float` and `bang`.
+
+- `api.Dictionary("foo")` shares the dictionary of `[dict foo]`, creating it if needed. It holds a reference, so the data outlives the `[dict]`.
+
+- `api.Dictionary.to_dict()` and `update(dict)` convert nested Python dicts and lists; `d[key]` also accepts dict, tuple and `None` (JSON null). `AtomArray.to_list()` converts nested items, which raised before.
+
+- `api.Patcher.connect(src, outlet, dst, inlet)`, `disconnect` and `find(varname)`; `api.Box.varname`; `api.External.get_box()`. Max reports success for every connection, ignores a bad inlet or outlet, and connects boxes of different patchers. `connect` checks these and raises.
+
+- `api.send(name, *args)` sends to every `[receive name]`, and to bound names such as `dsp`.
+
+- `api.ITM.tempo`, `api.clock_getftime()`, `sys_getsr()`, `sys_getblksize()` and `sys_getdspstate()` read the transport, scheduler and audio state. The tempo can be set.
+
+- `api.this()`: the running `pktpy` or `pktpy_ext` object, as an `api.External`. It gives a script its own pointer and patcher, which `Buffer.ref_new`, `Outlet` and `Patcher.wrap` need. It raises `RuntimeError` in a `Clock`, `Qelem` or `defer` callback, where no object is running.
+
+- `api.Buffer.read(start=0, count=None, channel=0)` and `write(values, start=0, channel=0)` transfer a range of one channel under a single lock. `peek` and `poke` lock for each sample.
+
+- `api.Outlet`: `list` accepts a list or tuple, and `anything` accepts plain arguments. Both took only an `AtomArray`.
+
+- `api.ITM.bbutoticks`, the correct spelling of `bbutoticsk`, which still works.
+
 - `source/scripts/update_pocketpy.py`: updates the vendored pocketpy to a release tag. Locally edited files are merged with `git merge-file`; any conflict aborts before a file is written. Replaces `source/scripts/update.sh`, which overwrote local edits.
+
+### Removed
+
+- `api.Person` and `api.print_args`: demo and debug code.
 
 ### Fixed
 
@@ -79,6 +107,46 @@
 - `pktpy`: `execfile` leaked its file buffer on every call, and ran a NULL buffer when the file could not be opened. It now frees the buffer and reports the file as unopenable.
 
 - `pktpy`: `eval` of `None` posted an error and banged the success outlet. Side-effect calls such as `eval "api.post('hi')"` return `None`, so each one posted an error. Success now means the code ran without raising. `None` outputs nothing; a `dict`, an empty list or another value with no Max form posts a warning naming the type and outputs nothing. A value whose conversion failed also banged both outlets; it now bangs only the error outlet.
+
+- `print`, `api.post`, `api.error` and `External.post` passed their text to Max as a format string, so a `%` printed garbage or crashed.
+
+- `api`: calls that crashed. `AtomArray.to_list()` and `Object.getattr()` of a multi-value attribute overwrote the list they were filling. 21 error paths returned failure without raising, which crashed even inside `try`. `Atom(True)` read an instance as a type. `Qelem` and `SysThread` wrote to slots they had not allocated, and `Qelem` kept a pointer into the argument stack, so its callback never ran.
+
+- `api`: ownership. `Patcher.get_boxes()` and `get_lines()` returned a `Linklist` that frees its items, so collecting it would delete the patch's boxes and cords; `Linklist` no longer frees items. Collecting an `Inlet` deleted the inlet. A failed `Dictionary.read()` left a freed pointer. A nested `Dictionary` or `AtomArray` now keeps its parent alive, and storing one that another dictionary owns stores a copy. `Table` fetches its storage on each access, since a resize moves it.
+
+- `api`: a nested `Dictionary` or `AtomArray` held in Python pointed at freed memory once its entry was replaced, deleted or cleared. It now raises `RuntimeError`. Storing a dictionary inside itself raises `ValueError`.
+
+- `pktpy_ext`: `_outlets` kept pointers to freed outlets after a delete, or a reload with fewer outlets. A running `api.Clock` could then send to one. The old script's outlets now raise `RuntimeError`.
+
+- `pktpy_ext`: after a script used `@api.external`, a later script that named its class `External` ran the first script's class. `@api.external` stores the class in a global that was never cleared. A script with no class now fails to load instead of running another script's.
+
+- `pktpy_ext`: a script that raised while loading left its exception set, as described for `pktpy` above.
+
+- `pktpy`: `eval` of a number, string, bool or list banged the success outlet twice.
+
+- README, help and reference said `pktpy` and `pktpy_ext` share one interpreter. Each links its own pocketpy, so each has its own `__main__`.
+
+- `api.Outlet` rejected every call: its argument counts left out `self`, as did `AtomArray.to_ints`, `to_floats`, `to_symbols` and `to_text`. `Outlet()` and `Outlet.wrap(ptr)` now work as `test_outlet.py` describes.
+
+- `api`: type tests used `py_checktype`, which raises on a mismatch. `AtomArray.append(2)`, `Symbol == str` and some `Dictionary` assignments succeeded with a `TypeError` left pending, and equal Symbols compared unequal.
+
+- `api`: an int passed for a float was read as raw bits, about 0. This affected `set_rect`, `send_float`, `Outlet.float` and the `ITM` conversions. `Buffer.poke` and `Dictionary.getfloat` defaults also accept ints now.
+
+- `api.Buffer` kept using a `buffer~` after it was deleted or replaced. A reference learns of this through its owner's `notify` method, which neither external had. Deleting the owner now also releases its references. `ref_new` raises `ValueError` for an owner of another class, since that object cannot forward notifications.
+
+- `api.Buffer.peek` and `poke` checked the frame index before locking, so a resize in between could put it out of bounds. They now check under the lock.
+
+- `f(*items)` with more than 64 arguments could crash Max. pocketpy 2.2.1 unpacked them into a 64-slot buffer without a bounds check. The vendored copy now unpacks onto the value stack, and raises `RecursionError` when that is full (about 8000 arguments). Edited: `ceval.c`, `vm.c`. Reported upstream as [pocketpy#597](https://github.com/pocketpy/pocketpy/issues/597).
+
+- `str(api.Atom(42))` returned an empty string; every atom was read as a symbol.
+
+- `api.Hashtab.clear()` always raised in Max 9.2, where `hashtab_clear` returns non-zero after clearing. It now checks the size.
+
+- `api.Hashtab`: a stored 0 raised `KeyError` and floats were truncated. str and float values are now stored as atoms, because a hashtab keeps no type.
+
+- `api`: `PATH_*` and `SYSFILE_*` were set in `__main__` instead of `api`. `sysfile_readtextfile` always returned `""`. `External.get_outlet_middle` and `get_outlet_right` returned the object itself. `Buffer.getinfo()` ended with three literal strings. `Patcher.count()`, `get_boxes()` and `get_lines()` walked the patch with messages the SDK does not document. `Box.get_rect` and `set_rect` passed no view to functions that need one; they now use the patching rect. `ITM(ptr)` needed a dummy second argument.
+
+- `api.preset_store` raises `RuntimeError`. It read C varargs that Python cannot supply; use `preset_int` or `preset_set`.
 
 ## [0.0.1]
 

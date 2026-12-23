@@ -121,22 +121,11 @@ def test_atom_module_functions():
     assert sym.name == "hello"
 
 
-def test_atom_int_conversion():
-    """Test Atom __int__ magic method"""
-    a = api.Atom(3.7)
-    assert int(a) == 3  # truncated
-
+def test_atom_int_and_float_builtins():
+    """pocketpy's int() and float() take only builtin types; use getlong, getfloat"""
     a = api.Atom(42)
-    assert int(a) == 42
-
-
-def test_atom_float_conversion():
-    """Test Atom __float__ magic method"""
-    a = api.Atom(3.7)
-    assert abs(float(a) - 3.7) < 0.1
-
-    a = api.Atom(42)
-    assert abs(float(a) - 42.0) < 0.1
+    assert raises(TypeError, int, a)
+    assert raises(TypeError, float, a)
 
 
 def test_atom_str_conversion():
@@ -154,10 +143,10 @@ def test_atom_str_conversion():
 def test_atom_python_expressions():
     """Test using Atom in Python expressions"""
     a1 = api.Atom(10)
-    assert int(a1) * 2 == 20
+    assert a1.getlong() * 2 == 20
 
     a2 = api.Atom(3.5)
-    assert abs(float(a2) + 1.5 - 5.0) < 0.1
+    assert abs(a2.getfloat() + 1.5 - 5.0) < 0.1
 
     a3 = api.Atom("world")
     assert "hello " + str(a3) == "hello world"

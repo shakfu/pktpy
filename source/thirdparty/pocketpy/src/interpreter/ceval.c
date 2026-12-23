@@ -69,6 +69,11 @@
         }                                                                                          \
     } while(0)
 
+static bool check_value_stack(VM* self, py_TValue* p, int count) {
+    if(count <= self->stack.end - p) return true;
+    return py_exception(tp_RecursionError, "value stack overflow");
+}
+
 static bool unpack_dict_to_buffer(py_Ref key, py_Ref val, void* ctx) {
     py_TValue** p = ctx;
     if(py_isstr(key)) {
@@ -848,7 +853,9 @@ __NEXT_STEP:
             py_TValue* sp = SP();
             py_TValue* p1 = sp - kwargc * 2;
             py_TValue* base = p1 - argc;
-            py_TValue* buf = self->vectorcall_buffer;
+            // Unpack above the stack top, then move down over the originals.
+            py_TValue* buf = sp;
+            if(!check_value_stack(self, buf, sp - base)) goto __ERROR;
 
             for(py_TValue* curr = base; curr != p1; curr++) {
                 if(curr->type != tp_star_wrapper) {
@@ -858,6 +865,8 @@ __NEXT_STEP:
                     py_TValue* p;
                     int length = pk_arrayview(args, &p);
                     if(length != -1) {
+                        // room for these and for the operands still to come
+                        if(!check_value_stack(self, buf + n, length + (sp - curr))) goto __ERROR;
                         for(int j = 0; j < length; j++) {
                             buf[n++] = p[j];
                         }
@@ -878,6 +887,8 @@ __NEXT_STEP:
                     py_TValue* kwargs = py_getslot(&curr[1], 0);
                     if(kwargs->type == tp_dict) {
                         py_TValue* p = buf + n;
+                        if(!check_value_stack(self, p, py_dict_len(kwargs) * 2 + (sp - curr)))
+                            goto __ERROR;
                         if(!py_dict_apply(kwargs, unpack_dict_to_buffer, &p)) goto __ERROR;
                         n = p - buf;
                         kwargc += py_dict_len(kwargs) - 1;
@@ -888,7 +899,7 @@ __NEXT_STEP:
                 }
             }
 
-            memcpy(base, buf, n * sizeof(py_TValue));
+            memmove(base, buf, n * sizeof(py_TValue));
             SP() = base + n;
 
             vectorcall_opcall(argc, kwargc);

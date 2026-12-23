@@ -94,6 +94,25 @@ static bool Hashtab__contains__(int argc, py_Ref argv) {
     return true;
 }
 
+// Value of an entry, into py_retval(). A hashtab stores a pointer-sized value and
+// flags, not a type, so str and float values are stored as t_atoms marked
+// OBJ_FLAG_MEMORY (the hashtab frees them). In a wrapped hashtab, memory entries
+// belong to other code and come back as an int pointer.
+static bool hashtab_value(HashtabObject* self, t_symbol* key, t_object* val, long flags) {
+    if (self->owns_hashtab && (flags & OBJ_FLAG_MEMORY)) {
+        return atom_to_py((t_atom*)val);
+    }
+    t_atom_long long_val = 0;
+    t_symbol* sym_val = NULL;
+    if (hashtab_lookuplong(self->hashtab, key, &long_val) != MAX_ERR_NONE
+        && hashtab_lookupsym(self->hashtab, key, &sym_val) == MAX_ERR_NONE && sym_val) {
+        py_newstr(py_retval(), sym_val->s_name);
+        return true;
+    }
+    py_newint(py_retval(), (py_i64)val);
+    return true;
+}
+
 // __getitem__ - Get value by key
 static bool Hashtab__getitem__(int argc, py_Ref argv) {
     PY_CHECK_ARGC(2);
@@ -107,30 +126,10 @@ static bool Hashtab__getitem__(int argc, py_Ref argv) {
     const char* key_str = py_tostr(py_arg(1));
     t_symbol* key = gensym(key_str);
 
-    // Try to get as object first
-    t_object* obj_val = NULL;
-    t_max_err err = hashtab_lookup(self->hashtab, key, &obj_val);
-
-    if (err == MAX_ERR_NONE && obj_val) {
-        // Try as long first
-        t_atom_long long_val = 0;
-        err = hashtab_lookuplong(self->hashtab, key, &long_val);
-        if (err == MAX_ERR_NONE) {
-            py_newint(py_retval(), long_val);
-            return true;
-        }
-
-        // Try as symbol
-        t_symbol* sym_val = NULL;
-        err = hashtab_lookupsym(self->hashtab, key, &sym_val);
-        if (err == MAX_ERR_NONE && sym_val) {
-            py_newstr(py_retval(), sym_val->s_name);
-            return true;
-        }
-
-        // Return object pointer as int
-        py_newint(py_retval(), (py_i64)obj_val);
-        return true;
+    t_object* val = NULL;
+    long flags = 0;
+    if (hashtab_lookupflags(self->hashtab, key, &val, &flags) == MAX_ERR_NONE) {
+        return hashtab_value(self, key, val, flags);
     }
 
     // Key not found
@@ -155,18 +154,25 @@ static bool Hashtab__setitem__(int argc, py_Ref argv) {
 
     t_max_err err = MAX_ERR_GENERIC;
 
-    // Store based on type
     if (py_isint(value)) {
         err = hashtab_storelong(self->hashtab, key, py_toint(value));
-    } else if (py_isstr(value)) {
-        err = hashtab_storesym(self->hashtab, key, gensym(py_tostr(value)));
-    } else if (py_isfloat(value)) {
-        // Store float as object (no direct float support in hashtab)
-        // We'll just store it as a long for now
-        err = hashtab_storelong(self->hashtab, key, (t_atom_long)py_tofloat(value));
-    } else if (g_object_type >= 0 && py_checktype(value, g_object_type)) {
+    } else if (py_isbool(value)) {
+        err = hashtab_storelong(self->hashtab, key, py_tobool(value));
+    } else if (py_istype(value, g_object_type)) {
         MaxObject* obj_wrapper = py_touserdata(value);
-        err = hashtab_store(self->hashtab, key, obj_wrapper->obj);
+        err = hashtab_storeflags(self->hashtab, key, obj_wrapper->obj, OBJ_FLAG_DATA);
+    } else if (!self->owns_hashtab && py_isstr(value)) {
+        err = hashtab_storesym(self->hashtab, key, gensym(py_tostr(value)));
+    } else if (self->owns_hashtab && (py_isstr(value) || py_isfloat(value))) {
+        t_atom* a = api_new_atoms(1);
+        if (!a) {
+            return RuntimeError("Failed to allocate memory");
+        }
+        py_to_atom(value, a);
+        err = hashtab_storeflags(self->hashtab, key, (t_object*)a, OBJ_FLAG_MEMORY);
+        if (err != MAX_ERR_NONE) {
+            sysmem_freeptr(a);
+        }
     } else {
         return TypeError("Unsupported value type for hashtab");
     }
@@ -232,8 +238,9 @@ static bool Hashtab_lookup(int argc, py_Ref argv) {
     const char* key_str = py_tostr(py_arg(1));
     t_symbol* key = gensym(key_str);
 
-    t_object* obj_val = NULL;
-    t_max_err err = hashtab_lookup(self->hashtab, key, &obj_val);
+    t_object* val = NULL;
+    long flags = 0;
+    t_max_err err = hashtab_lookupflags(self->hashtab, key, &val, &flags);
 
     if (err != MAX_ERR_NONE) {
         // Key not found, return default
@@ -245,22 +252,7 @@ static bool Hashtab_lookup(int argc, py_Ref argv) {
         return true;
     }
 
-    // Found - try different types
-    t_atom_long long_val = 0;
-    if (hashtab_lookuplong(self->hashtab, key, &long_val) == MAX_ERR_NONE) {
-        py_newint(py_retval(), long_val);
-        return true;
-    }
-
-    t_symbol* sym_val = NULL;
-    if (hashtab_lookupsym(self->hashtab, key, &sym_val) == MAX_ERR_NONE && sym_val) {
-        py_newstr(py_retval(), sym_val->s_name);
-        return true;
-    }
-
-    // Return object pointer as int
-    py_newint(py_retval(), (py_i64)obj_val);
-    return true;
+    return hashtab_value(self, key, val, flags);
 }
 
 // Method: delete(key)
@@ -295,9 +287,9 @@ static bool Hashtab_clear(int argc, py_Ref argv) {
         return RuntimeError("Hashtab is null");
     }
 
-    t_max_err err = hashtab_clear(self->hashtab);
-
-    if (err != MAX_ERR_NONE) {
+    // Max 9.2 returns non-zero after clearing, so check the size instead.
+    hashtab_clear(self->hashtab);
+    if (hashtab_getsize(self->hashtab) != 0) {
         return RuntimeError("Failed to clear hashtab");
     }
 
@@ -335,7 +327,9 @@ static bool Hashtab_keys(int argc, py_Ref argv) {
         }
     }
 
-    // Note: keys array is owned by hashtab, don't free
+    if (keys) {
+        sysmem_freeptr(keys);  // allocated by hashtab_getkeys
+    }
 
     return true;
 }

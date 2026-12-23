@@ -14,9 +14,7 @@
 // SysThread wrapper
 
 typedef struct {
-    t_systhread thread;
-    py_Ref callback;    // Python callback function
-    py_Ref user_data;   // Optional user data
+    t_systhread thread;   // slot 0: callback, slot 1: user data
     bool is_running;
     unsigned int result;
 } SysThreadObject;
@@ -47,18 +45,14 @@ static void SysThread__del__(void* self) {
 
 static bool SysThread__new__(int argc, py_Ref argv) {
     py_Type cls = py_totype(argv);
-    SysThreadObject* obj = py_newobject(py_retval(), cls, 0, sizeof(SysThreadObject));
+    SysThreadObject* obj = py_newobject(py_retval(), cls, 2, sizeof(SysThreadObject));
     obj->thread = NULL;
-    obj->callback = NULL;
-    obj->user_data = NULL;
     obj->is_running = false;
     obj->result = 0;
     return true;
 }
 
 static bool SysThread__init__(int argc, py_Ref argv) {
-    SysThreadObject* self = py_touserdata(py_arg(0));
-
     if (argc < 2) {
         return TypeError("SysThread() requires at least 1 argument (callback), got %d", argc - 1);
     }
@@ -69,19 +63,9 @@ static bool SysThread__init__(int argc, py_Ref argv) {
         return TypeError("SysThread(): callback must be callable");
     }
 
-    // Optional second argument is user data
-    py_Ref user_data = NULL;
+    py_setslot(py_arg(0), 0, callback);
     if (argc >= 3) {
-        user_data = py_arg(2);
-    }
-
-    // Store callback and user data using py_setslot
-    self->callback = callback;
-    py_setslot(py_arg(0), 0, callback);  // Keep callback alive
-
-    if (user_data != NULL) {
-        self->user_data = user_data;
-        py_setslot(py_arg(0), 1, user_data);  // Keep user_data alive
+        py_setslot(py_arg(0), 1, py_arg(2));  // optional user data
     }
 
     py_newnone(py_retval());
@@ -196,6 +180,10 @@ static bool SysMutex__new__(int argc, py_Ref argv) {
 
 static bool SysMutex__init__(int argc, py_Ref argv) {
     SysMutexObject* self = py_touserdata(py_arg(0));
+
+    if (self->mutex) {
+        return RuntimeError("SysMutex: already initialized");
+    }
 
     // Create mutex
     t_max_err err = systhread_mutex_new(&self->mutex, 0);

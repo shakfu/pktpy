@@ -257,14 +257,13 @@ static bool Object_getattr(int argc, py_Ref argv) {
         py_newlistn(py_retval(), ac);
         for (long i = 0; i < ac; i++) {
             py_Ref item = py_list_getitem(py_retval(), i);
-            if (!atom_to_py(&av[i])) {
+            if (!atom_to_ref(&av[i], item)) {
                 py_newnone(item);
-            } else {
-                py_assign(item, py_retval());
             }
         }
     }
 
+    sysmem_freeptr(av);  // allocated by object_attr_getvalueof
     return true;
 }
 
@@ -287,6 +286,8 @@ static bool Object_setattr(int argc, py_Ref argv) {
     // Handle different value types
     if (py_isint(value)) {
         err = object_attr_setlong(self->obj, attr_sym, py_toint(value));
+    } else if (py_isbool(value)) {
+        err = object_attr_setlong(self->obj, attr_sym, py_tobool(value));
     } else if (py_isfloat(value)) {
         err = object_attr_setfloat(self->obj, attr_sym, py_tofloat(value));
     } else if (py_isstr(value)) {
@@ -294,7 +295,7 @@ static bool Object_setattr(int argc, py_Ref argv) {
     } else if (py_isinstance(value, tp_list)) {
         // Convert list to atoms
         int list_len = py_list_len(value);
-        t_atom* atoms = (t_atom*)sysmem_newptr(list_len * sizeof(t_atom));
+        t_atom* atoms = api_new_atoms(list_len);
         if (!atoms) {
             return RuntimeError("Failed to allocate memory");
         }

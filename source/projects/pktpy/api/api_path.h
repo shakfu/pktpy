@@ -425,22 +425,18 @@ static bool api_sysfile_readtextfile(int argc, py_Ref argv) {
         maxsize = (t_ptr_size)py_toint(py_arg(1));
     }
 
-    t_handle h = NULL;
-    t_max_err err = sysfile_readtextfile(fh, h, maxsize, TEXT_LB_NATIVE);
+    t_handle h = sysmem_newhandle(0);
+    if (h == NULL) {
+        return RuntimeError("Failed to allocate read buffer");
+    }
+    t_max_err err = sysfile_readtextfile(fh, h, maxsize, TEXT_LB_NATIVE | TEXT_NULL_TERMINATE);
 
     if (err != MAX_ERR_NONE) {
+        sysmem_freehandle(h);
         return RuntimeError("Failed to read text file");
     }
 
-    if (h == NULL) {
-        py_newstr(py_retval(), "");
-        return true;
-    }
-
-    t_ptr_size size = sysmem_handlesize(h);
-    char* text = *h;
-
-    py_newstr(py_retval(), text);
+    py_newstr(py_retval(), sysmem_handlesize(h) > 0 && *h ? *h : "");
 
     sysmem_freehandle(h);
     return true;

@@ -12,8 +12,8 @@ def test_parse_basic():
     assert len(arr) == 4
     assert str(arr[0]) == "hello"
     assert str(arr[1]) == "world"
-    assert int(arr[2]) == 42
-    assert abs(float(arr[3]) - 3.14) < 0.01
+    assert arr[2].getlong() == 42
+    assert abs(arr[3].getfloat() - 3.14) < 0.01
 
 
 def test_parse_integers():
@@ -22,7 +22,7 @@ def test_parse_integers():
 
     assert len(arr) == 5
     for i in range(5):
-        assert int(arr[i]) == i + 1
+        assert arr[i].getlong() == i + 1
 
 
 def test_parse_floats():
@@ -30,10 +30,10 @@ def test_parse_floats():
     arr = api.parse("1.5 2.7 3.14159 -0.5")
 
     assert len(arr) == 4
-    assert abs(float(arr[0]) - 1.5) < 0.01
-    assert abs(float(arr[1]) - 2.7) < 0.01
-    assert abs(float(arr[2]) - 3.14159) < 0.001
-    assert abs(float(arr[3]) + 0.5) < 0.01
+    assert abs(arr[0].getfloat() - 1.5) < 0.01
+    assert abs(arr[1].getfloat() - 2.7) < 0.01
+    assert abs(arr[2].getfloat() - 3.14159) < 0.001
+    assert abs(arr[3].getfloat() + 0.5) < 0.01
 
 
 def test_parse_mixed():
@@ -66,8 +66,8 @@ def test_from_parse_classmethod():
 
     assert len(arr) == 4
     assert str(arr[0]) == "test"
-    assert int(arr[1]) == 100
-    assert abs(float(arr[2]) - 2.5) < 0.01
+    assert arr[1].getlong() == 100
+    assert abs(arr[2].getfloat() - 2.5) < 0.01
     assert str(arr[3]) == "foo"
 
 
@@ -84,18 +84,18 @@ def test_parse_and_modify():
     """Test parsing and then modifying"""
     arr = api.parse("10 20 30")
 
-    assert int(arr[0]) == 10
-    assert int(arr[1]) == 20
-    assert int(arr[2]) == 30
+    assert arr[0].getlong() == 10
+    assert arr[1].getlong() == 20
+    assert arr[2].getlong() == 30
 
     # Modify values
     arr[0] = 100
     arr[1] = 200
     arr[2] = 300
 
-    assert int(arr[0]) == 100
-    assert int(arr[1]) == 200
-    assert int(arr[2]) == 300
+    assert arr[0].getlong() == 100
+    assert arr[1].getlong() == 200
+    assert arr[2].getlong() == 300
 
     # Append to parsed array
     arr.append(400)
@@ -108,7 +108,7 @@ def test_parse_command():
 
     assert len(arr) == 2
     assert str(arr[0]) == "metro"
-    assert int(arr[1]) == 100
+    assert arr[1].getlong() == 100
 
 
 def test_parse_note():
@@ -117,9 +117,9 @@ def test_parse_note():
 
     assert len(arr) == 4
     assert str(arr[0]) == "note"
-    assert int(arr[1]) == 60
-    assert int(arr[2]) == 100
-    assert int(arr[3]) == 500
+    assert arr[1].getlong() == 60
+    assert arr[2].getlong() == 100
+    assert arr[3].getlong() == 500
 
 
 def test_parse_vs_manual():

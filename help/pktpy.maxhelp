@@ -2585,7 +2585,7 @@
 										680,
 										34.0
 									],
-									"text": "All pktpy objects share one Python __main__: a name set through one\nis visible to all. pktpy_ext and pktpy_repl share it too.",
+									"text": "All pktpy objects share one Python __main__: a name set through one\nis visible to all. pktpy_repl shares it too; pktpy_ext objects share a separate one.",
 									"numinlets": 1,
 									"numoutlets": 0,
 									"linecount": 2,

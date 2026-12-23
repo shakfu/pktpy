@@ -8,6 +8,7 @@
 
 #include "api_common.h"
 #include "ext_itm.h"
+#include "z_dsp.h"
 
 // ----------------------------------------------------------------------------
 // ITM wrapper
@@ -35,16 +36,15 @@ static bool ITM__init__(int argc, py_Ref argv) {
         // ITM() - get global ITM
         self->itm = (t_itm*)itm_getglobal();
         self->owns_itm = false;
-    } else if (argc == 2) {
-        PY_CHECK_ARG_TYPE(1, tp_str);
+    } else if (argc == 2 && py_isstr(py_arg(1))) {
         // ITM(name) - get named ITM
         const char* name = py_tostr(py_arg(1));
         t_symbol* s = gensym(name);
         self->itm = (t_itm*)itm_getnamed(s, NULL, NULL, 1);
         self->owns_itm = true;
-    } else if (argc == 3) {
-        PY_CHECK_ARG_TYPE(1, tp_int);  // pointer to ITM
-        // ITM(ptr) - wrap existing ITM
+    } else if (argc == 2 || argc == 3) {
+        // ITM(ptr) - wrap existing ITM; a second argument is accepted and ignored
+        PY_CHECK_ARG_TYPE(1, tp_int);
         py_i64 ptr_val = py_toint(py_arg(1));
         self->itm = (t_itm*)ptr_val;
         self->owns_itm = false;
@@ -140,7 +140,7 @@ static bool ITM_tickstoms(int argc, py_Ref argv) {
         return ValueError("ITM: itm is NULL");
     }
 
-    double ticks = py_tofloat(py_arg(1));
+    API_ARG_FLOAT(1, ticks);
     double ms = itm_tickstoms(self->itm, ticks);
     py_newfloat(py_retval(), ms);
     return true;
@@ -155,7 +155,7 @@ static bool ITM_mstoticks(int argc, py_Ref argv) {
         return ValueError("ITM: itm is NULL");
     }
 
-    double ms = py_tofloat(py_arg(1));
+    API_ARG_FLOAT(1, ms);
     double ticks = itm_mstoticks(self->itm, ms);
     py_newfloat(py_retval(), ticks);
     return true;
@@ -170,7 +170,7 @@ static bool ITM_mstosamps(int argc, py_Ref argv) {
         return ValueError("ITM: itm is NULL");
     }
 
-    double ms = py_tofloat(py_arg(1));
+    API_ARG_FLOAT(1, ms);
     double samps = itm_mstosamps(self->itm, ms);
     py_newfloat(py_retval(), samps);
     return true;
@@ -185,7 +185,7 @@ static bool ITM_sampstoms(int argc, py_Ref argv) {
         return ValueError("ITM: itm is NULL");
     }
 
-    double samps = py_tofloat(py_arg(1));
+    API_ARG_FLOAT(1, samps);
     double ms = itm_sampstoms(self->itm, samps);
     py_newfloat(py_retval(), ms);
     return true;
@@ -200,9 +200,11 @@ static bool ITM_bbutoticsk(int argc, py_Ref argv) {
         return ValueError("ITM: itm is NULL");
     }
 
+    PY_CHECK_ARG_TYPE(1, tp_int);
+    PY_CHECK_ARG_TYPE(2, tp_int);
     long bars = py_toint(py_arg(1));
     long beats = py_toint(py_arg(2));
-    double units = py_tofloat(py_arg(3));
+    API_ARG_FLOAT(3, units);
 
     double ticks = 0;
     itm_barbeatunitstoticks(self->itm, bars, beats, units, &ticks, 0);
@@ -219,24 +221,17 @@ static bool ITM_tickstobbu(int argc, py_Ref argv) {
         return ValueError("ITM: itm is NULL");
     }
 
-    double ticks = py_tofloat(py_arg(1));
+    API_ARG_FLOAT(1, ticks);
     long bars, beats;
     double units;
 
     itm_tickstobarbeatunits(self->itm, ticks, &bars, &beats, &units, 0);
 
     // Return tuple (bars, beats, units)
-    py_newtuple(py_retval(), 3);
-    py_Ref tuple = py_retval();
-
-    py_newint(py_arg(-1), bars);
-    py_tuple_setitem(tuple, 0, py_arg(-1));
-
-    py_newint(py_arg(-1), beats);
-    py_tuple_setitem(tuple, 1, py_arg(-1));
-
-    py_newfloat(py_arg(-1), units);
-    py_tuple_setitem(tuple, 2, py_arg(-1));
+    py_ObjectRef items = py_newtuple(py_retval(), 3);
+    py_newint(&items[0], bars);
+    py_newint(&items[1], beats);
+    py_newfloat(&items[2], units);
 
     return true;
 }
@@ -274,19 +269,81 @@ static bool ITM_resume(int argc, py_Ref argv) {
 
 // Seek to position
 static bool ITM_seek(int argc, py_Ref argv) {
-    PY_CHECK_ARGC(3);
+    if (argc != 3 && argc != 4) {
+        return TypeError("seek() takes 2 or 3 arguments, got %d", argc - 1);
+    }
+    if (argc == 4) {
+        PY_CHECK_ARG_TYPE(3, tp_int);
+    }
     ITMObject* self = py_touserdata(py_arg(0));
 
     if (self->itm == NULL) {
         return ValueError("ITM: itm is NULL");
     }
 
-    double oldticks = py_tofloat(py_arg(1));
-    double newticks = py_tofloat(py_arg(2));
+    API_ARG_FLOAT(1, oldticks);
+    API_ARG_FLOAT(2, newticks);
     long chase = (argc >= 4) ? py_toint(py_arg(3)) : 1;
 
     itm_seek(self->itm, oldticks, newticks, chase);
     py_newnone(py_retval());
+    return true;
+}
+
+// Property: tempo, in beats per minute
+static bool ITM_get_tempo(int argc, py_Ref argv) {
+    PY_CHECK_ARGC(1);
+    ITMObject* self = py_touserdata(py_arg(0));
+    if (self->itm == NULL) {
+        return ValueError("ITM: itm is NULL");
+    }
+    py_newfloat(py_retval(), itm_gettempo(self->itm));
+    return true;
+}
+
+static bool ITM_set_tempo(int argc, py_Ref argv) {
+    PY_CHECK_ARGC(2);
+    ITMObject* self = py_touserdata(py_arg(0));
+    if (self->itm == NULL) {
+        return ValueError("ITM: itm is NULL");
+    }
+    API_ARG_FLOAT(1, tempo);
+    if (!(tempo > 0)) {
+        return ValueError("tempo must be greater than 0");
+    }
+    if (object_attr_setfloat(self->itm, gensym("tempo"), tempo) != MAX_ERR_NONE) {
+        return RuntimeError("Failed to set the tempo");
+    }
+    py_newnone(py_retval());
+    return true;
+}
+
+// ----------------------------------------------------------------------------
+// Scheduler and audio state
+
+static bool clock_getftime_func(int argc, py_Ref argv) {
+    PY_CHECK_ARGC(0);
+    double time = 0;
+    clock_getftime(&time);
+    py_newfloat(py_retval(), time);
+    return true;
+}
+
+static bool sys_getsr_func(int argc, py_Ref argv) {
+    PY_CHECK_ARGC(0);
+    py_newfloat(py_retval(), sys_getsr());
+    return true;
+}
+
+static bool sys_getblksize_func(int argc, py_Ref argv) {
+    PY_CHECK_ARGC(0);
+    py_newint(py_retval(), sys_getblksize());
+    return true;
+}
+
+static bool sys_getdspstate_func(int argc, py_Ref argv) {
+    PY_CHECK_ARGC(0);
+    py_newbool(py_retval(), sys_getdspstate() != 0);
     return true;
 }
 
@@ -295,13 +352,20 @@ static bool ITM_seek(int argc, py_Ref argv) {
 
 // Set time signature
 static bool ITM_settimesignature(int argc, py_Ref argv) {
-    PY_CHECK_ARGC(3);
+    if (argc != 3 && argc != 4) {
+        return TypeError("settimesignature() takes 2 or 3 arguments, got %d", argc - 1);
+    }
+    if (argc == 4) {
+        PY_CHECK_ARG_TYPE(3, tp_int);
+    }
     ITMObject* self = py_touserdata(py_arg(0));
 
     if (self->itm == NULL) {
         return ValueError("ITM: itm is NULL");
     }
 
+    PY_CHECK_ARG_TYPE(1, tp_int);
+    PY_CHECK_ARG_TYPE(2, tp_int);
     long num = py_toint(py_arg(1));
     long denom = py_toint(py_arg(2));
     long flags = (argc >= 4) ? py_toint(py_arg(3)) : 0;
@@ -324,14 +388,9 @@ static bool ITM_gettimesignature(int argc, py_Ref argv) {
     itm_gettimesignature(self->itm, &num, &denom);
 
     // Return tuple (numerator, denominator)
-    py_newtuple(py_retval(), 2);
-    py_Ref tuple = py_retval();
-
-    py_newint(py_arg(-1), num);
-    py_tuple_setitem(tuple, 0, py_arg(-1));
-
-    py_newint(py_arg(-1), denom);
-    py_tuple_setitem(tuple, 1, py_arg(-1));
+    py_ObjectRef items = py_newtuple(py_retval(), 2);
+    py_newint(&items[0], num);
+    py_newint(&items[1], denom);
 
     return true;
 }
@@ -401,7 +460,7 @@ static bool itm_getglobal_func(int argc, py_Ref argv) {
 static bool itm_setresolution_func(int argc, py_Ref argv) {
     PY_CHECK_ARGC(1);
 
-    double res = py_tofloat(py_arg(0));
+    API_ARG_FLOAT(0, res);
     itm_setresolution(res);
 
     py_newnone(py_retval());

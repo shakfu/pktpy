@@ -40,12 +40,8 @@ static bool Inlet__init__(int argc, py_Ref argv) {
 
 static void Inlet__del__(void* self) {
     InletObject* wrapper = (InletObject*)self;
-    // Note: Inlets are typically freed by Max when object is freed
-    // We don't manually free them unless we explicitly own them
-    if (wrapper->owns_inlet && wrapper->inlet) {
-        // Only delete if we explicitly own it
-        inlet_delete(wrapper->inlet);
-    }
+    // The inlet belongs to its Max object and stays when the wrapper is
+    // collected; delete() removes it.
     wrapper->inlet = NULL;
 }
 

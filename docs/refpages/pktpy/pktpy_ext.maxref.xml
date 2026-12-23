@@ -2,7 +2,7 @@
 <?xml-stylesheet href="./_c74_ref.xsl" type="text/xsl"?>
 <c74object name="pktpy_ext" module="max" category="pktpy">
 	<digest>Write a Max object in Python</digest>
-	<description>Loads a Python script that defines the object's behaviour. The script marks one class with @api.external (or names it External). Its __init__ sets self.inlets and self.outlets (default 1 each). Max messages call methods of the same name: bang(), int(n), float(f), list(*args), and any other selector. During a call, self.inlet is the inlet the message came in on (0 is the left). self._outlets[i] sends out outlet i with int, float or bang. Double-click to edit the script; closing the editor saves the file and reloads it.</description>
+	<description>Loads a Python script that defines the object's behaviour. The script marks one class with @api.external (or names it External). Its __init__ sets self.inlets and self.outlets (default 1 each). Max messages call methods of the same name: bang(), int(n), float(f), list(*args), and any other selector. During a call, self.inlet is the inlet the message came in on (0 is the left). self._outlets[i] sends out outlet i with int(n), float(f), bang(), list(values) or anything(selector, *args). Double-click to edit the script; closing the editor saves the file and reloads it.</description>
 	<metadatalist>
 		<metadata name="author">Shakeeb Alireza</metadata>
 		<metadata name="tag">pktpy</metadata>

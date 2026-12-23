@@ -42,6 +42,66 @@ static const char* SCRIPT =
     "        raise ValueError('boom')\n"
     "t = T()\n";
 
+// True if the script ran and its class is named `name` (NULL: it has none).
+static int loads(const char* code, const char* name)
+{
+    py_StackRef sp = py_peek(0);
+    if (!pktpy_ext_exec(code, "<script>") || py_peek(0) != sp || py_checkexc()) {
+        return 0;
+    }
+    if (py_isnil(py_retval())) {
+        return name == NULL;
+    }
+    return name != NULL && strcmp(py_tpname(py_totype(py_retval())), name) == 0;
+}
+
+static char* import_marked(const char* path, int* size)
+{
+    if (strcmp(path, "marked.py") != 0) {
+        return NULL;
+    }
+    static const char SRC[] = "import __main__\n"
+                              "class Imported: pass\n"
+                              "__main__.external(Imported)\n";
+    char* p = py_malloc(sizeof(SRC));
+    memcpy(p, SRC, sizeof(SRC));
+    if (size) {
+        *size = (int)sizeof(SRC) - 1;
+    }
+    return p;
+}
+
+static void test_exec(void)
+{
+    // As api.external.
+    CHECK(py_exec("def external(cls):\n"
+                  "    global __pktpy_ext_external_class__\n"
+                  "    __pktpy_ext_external_class__ = cls\n"
+                  "    return cls\n", "<test>", EXEC_MODE, NULL));
+    const char* a = "@external\nclass A: pass\n";
+    const char* named = "class External:\n    tag = 1\n";
+
+    CHECK(loads("x = 1\n", NULL));
+    CHECK(loads(a, "A"));
+    CHECK(loads(named, "External"));  // was A
+    CHECK(loads("x = 1\n", NULL));    // was A
+    CHECK(loads(a, "A"));             // not the older External
+    CHECK(py_true("External.tag == 1"));  // other scripts keep their global
+
+    // A script that raises: cleared, globals restored.
+    py_StackRef sp = py_peek(0);
+    CHECK(!pktpy_ext_exec("1 / 0\n", "<script>"));
+    CHECK(py_peek(0) == sp && !py_checkexc());
+    CHECK(py_true("External.tag == 1 and __pktpy_ext_external_class__ is A"));
+
+    // A class marked in a module, which runs only on the first import.
+    py_callbacks()->importfile = import_marked;
+    CHECK(loads("from marked import Imported\n", "Imported"));
+    CHECK(loads("from marked import Imported\n", "Imported"));
+    CHECK(loads(named, "External"));
+    CHECK(loads("from marked import Imported\n", "Imported"));
+}
+
 int main(void)
 {
     py_initialize();
@@ -84,6 +144,8 @@ int main(void)
     // Unknown instance, too many arguments.
     CHECK(pktpy_ext_call("nobody", "f", 0, 0, 0, NULL) == PKTPY_EXT_FAILED);
     CHECK(pktpy_ext_call("t", "f", 0, 0, PKTPY_EXT_MAX_ARGS + 1, many) == PKTPY_EXT_FAILED);
+
+    test_exec();
 
     py_finalize();
     if (failures) {

@@ -606,6 +606,11 @@ FrameResult VM__vectorcall(VM* self, uint16_t argc, uint16_t kwargc, bool opcall
 
         // prepare a copy of args and kwargs
         int span = self->stack.sp - argv;
+        // Small calls use the reserve past `end`: raising also constructs an object.
+        if(span + 2 > PK_MAX_CO_VARNAMES && span + 2 > self->stack.end - self->stack.sp) {
+            py_exception(tp_RecursionError, "value stack overflow");
+            return RES_ERROR;
+        }
         *self->stack.sp++ = *new_f;  // push __new__
         *self->stack.sp++ = *p0;     // push cls
         memcpy(self->stack.sp, argv, span * sizeof(py_TValue));
