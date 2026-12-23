@@ -78,6 +78,7 @@ static bool Box_is_null(int argc, py_Ref argv) {
 
 // Method: classname()
 static bool Box_classname(int argc, py_Ref argv) {
+    API_MAIN_THREAD_ONLY();
     PY_CHECK_ARGC(1);
     BoxObject* self = py_touserdata(py_arg(0));
 
@@ -93,6 +94,7 @@ static bool Box_classname(int argc, py_Ref argv) {
 
 // Method: get_object() - Get underlying Max object
 static bool Box_get_object(int argc, py_Ref argv) {
+    API_MAIN_THREAD_ONLY();
     PY_CHECK_ARGC(1);
     BoxObject* self = py_touserdata(py_arg(0));
 
@@ -115,6 +117,7 @@ static bool Box_get_object(int argc, py_Ref argv) {
 
 // Method: get_rect() - Get box rectangle in the patching view
 static bool Box_get_rect(int argc, py_Ref argv) {
+    API_MAIN_THREAD_ONLY();
     PY_CHECK_ARGC(1);
     BoxObject* self = py_touserdata(py_arg(0));
 
@@ -142,6 +145,7 @@ static bool Box_get_rect(int argc, py_Ref argv) {
 
 // Method: set_rect(x, y, width, height)
 static bool Box_set_rect(int argc, py_Ref argv) {
+    API_MAIN_THREAD_ONLY();
     if (argc != 5) {
         return TypeError("set_rect() takes 4 arguments (x, y, width, height)");
     }
@@ -175,6 +179,7 @@ static bool Box_set_rect(int argc, py_Ref argv) {
 
 // Property: varname, the scripting name; "" if it has none
 static bool Box_get_varname(int argc, py_Ref argv) {
+    API_MAIN_THREAD_ONLY();
     PY_CHECK_ARGC(1);
     BoxObject* self = py_touserdata(py_arg(0));
     if (!self->box) {
@@ -187,6 +192,7 @@ static bool Box_get_varname(int argc, py_Ref argv) {
 
 // Max changes a name that another box has, e.g. to "a[1]".
 static bool Box_set_varname(int argc, py_Ref argv) {
+    API_MAIN_THREAD_ONLY();
     PY_CHECK_ARGC(2);
     BoxObject* self = py_touserdata(py_arg(0));
     PY_CHECK_ARG_TYPE(1, tp_str);

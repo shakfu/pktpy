@@ -40,7 +40,40 @@ static const char* SCRIPT =
     "        self.log.append((self.inlet, args))\n"
     "    def boom(self):\n"
     "        raise ValueError('boom')\n"
+    "    def getvalue(self):\n"
+    "        return self.value\n"
     "t = T()\n";
+
+static t_symbol* fake_sym(const char* s) { return strcmp(s, "a") == 0 ? &sym_a : NULL; }
+
+// getvalue() returns `expr`: the number of atoms, or -1 if it failed.
+static long value_of(const char* expr, t_atom* out)
+{
+    char code[128];
+    snprintf(code, sizeof(code), "t.value = %s", expr);
+    long count = 99;
+    py_StackRef sp = py_peek(0);
+    CHECK(py_exec(code, "<value>", EXEC_MODE, NULL));
+    t_pktpy_ext_call r = pktpy_ext_getvalue("t", 0, out, &count, fake_sym);
+    CHECK(py_peek(0) == sp && !py_checkexc());
+    CHECK(r == PKTPY_EXT_CALLED || count == 0);
+    return r == PKTPY_EXT_CALLED ? count : -1;
+}
+
+static void test_getvalue(void)
+{
+    t_atom v[PKTPY_EXT_MAX_ARGS];
+    CHECK(value_of("7", v) == 1 && v[0].a_type == A_LONG && v[0].a_w.w_long == 7);
+    CHECK(value_of("'a'", v) == 1 && v[0].a_type == A_SYM && v[0].a_w.w_sym == &sym_a);
+    CHECK(value_of("(True, 0.5, 'a')", v) == 3 && v[0].a_w.w_long == 1 && v[1].a_w.w_float == 0.5);
+    CHECK(value_of("[1] * 255", v) == 255 && v[254].a_w.w_long == 1);
+    CHECK(value_of("None", v) == 0 && value_of("[]", v) == 0);
+    CHECK(value_of("[1] * 256", v) == -1);
+    CHECK(value_of("{'a': 1}", v) == -1 && value_of("[1, [2]]", v) == -1);
+    long count = 99;
+    CHECK(py_exec("class N: pass\nn = N()", "<n>", EXEC_MODE, NULL));
+    CHECK(pktpy_ext_getvalue("n", 0, v, &count, fake_sym) == PKTPY_EXT_MISSING && count == 0);
+}
 
 // True if the script ran and its class is named `name` (NULL: it has none).
 static int loads(const char* code, const char* name)
@@ -145,6 +178,7 @@ int main(void)
     CHECK(pktpy_ext_call("nobody", "f", 0, 0, 0, NULL) == PKTPY_EXT_FAILED);
     CHECK(pktpy_ext_call("t", "f", 0, 0, PKTPY_EXT_MAX_ARGS + 1, many) == PKTPY_EXT_FAILED);
 
+    test_getvalue();
     test_exec();
 
     py_finalize();

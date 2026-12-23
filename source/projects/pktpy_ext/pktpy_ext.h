@@ -11,9 +11,12 @@
 #include "ext.h"
 #include "ext_obex.h"
 #include "ext_path.h"
+#include "ext_critical.h"
 
 // pocketpy
 #include "pocketpy.h"
+
+#include "call.h"
 
 // ----------------------------------------------------------------------------
 // constants
@@ -54,6 +57,16 @@ typedef struct t_pktpy_ext {
     long inlet_num;                           // Current inlet number (proxy stuffloc)
     long inlet_current;                       // self.inlet during a script call
 
+    // Interpreter
+    t_symbol* thread;                         // @thread: main or scheduler
+    int vm;                                   // VM_MAIN or VM_SCHEDULER
+    bool vm_fixed;                            // set once the script has loaded
+
+    // Last value from getvalue(), for threads that cannot run it. Guarded by
+    // the global critical region.
+    long value_count;
+    t_atom value[PKTPY_EXT_MAX_ARGS];
+
 } t_pktpy_ext;
 
 // ----------------------------------------------------------------------------
@@ -89,6 +102,10 @@ t_max_err pktpy_ext_inject_outlets(t_pktpy_ext* x);
 // Python method routing
 t_max_err pktpy_ext_call_method(t_pktpy_ext* x, long inlet, const char* method_name,
                                 long argc, t_atom* argv);
+
+// pattr
+t_max_err pktpy_ext_getvalueof(t_pktpy_ext* x, long* argc, t_atom** argv);
+t_max_err pktpy_ext_setvalueof(t_pktpy_ext* x, long argc, t_atom* argv);
 
 // utility
 t_max_err pktpy_ext_setup_inlets_outlets(t_pktpy_ext* x);

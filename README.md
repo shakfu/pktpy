@@ -4,7 +4,7 @@ A lightweight Python 3.x interpreter for Max/MSP, built with [pocketpy](https://
 
 ## Overview
 
-Four Max externals. All `pktpy` objects share one pocketpy interpreter and one `__main__`; `pktpy_repl` runs code there. All `pktpy_ext` objects share a second one, so names set in one are not visible in the other.
+Four Max externals. All `pktpy` objects share one pocketpy interpreter and one `__main__`; `pktpy_repl` runs code there. All `pktpy_ext` objects share a second one, so names set in one are not visible in the other. `pktpy_ext` objects with `@thread scheduler` share a third.
 
 | External | Purpose |
 |-|-|
@@ -13,7 +13,7 @@ Four Max externals. All `pktpy` objects share one pocketpy interpreter and one `
 | `pktpy_code` | Code editor box that sends `exec` / `eval` to a `pktpy` |
 | `pktpy_repl` | Interactive Python console linked to a `pktpy` |
 
-The `api` module exposes the Max API to Python: posting, atoms, dictionaries, buffers, patchers, `Clock`, `Qelem`, `defer` and more.
+The `api` module exposes the Max API to Python: posting, atoms, dictionaries, buffers, patchers, presets, `pattr` values, `Clock`, `schedule`, `Worker` and more. See `docs/API_REFERENCE.md`.
 
 ## Usage in Max
 
@@ -39,7 +39,7 @@ Quote code that has spaces or commas: Max splits an unquoted message into atoms,
 | `bang` | Run a short demo |
 | double-click | Open the editor; closing it runs the code |
 
-Attributes: `@name` (patch-wide name; `pktpy_repl` links by it) and `@debug` (post trace messages).
+Attributes: `@name` (patch-wide name; `pktpy_repl` links by it), `@onpreset` (code to run when a connected `[preset]` stores) and `@debug` (post trace messages).
 
 Outlets, left to right:
 
@@ -73,6 +73,9 @@ class MyExternal:
 - `self.inlet` is the inlet the message came in on (0 is the left).
 - `reload` runs the script again. Inlets and outlets are added or removed only as their counts change, so the others keep their patch cords.
 - `load <script.py>` switches to another script.
+- A `preset` method saves the object's state when a connected `[preset]` stores, with `api.preset_store`.
+- `getvalue` and `setvalue` methods let `[pattr]`, `[pattrstorage]` and `[autopattr]` store the object's value.
+- `@thread scheduler` runs the script on the scheduler thread; see [Timing and threads](#timing-and-threads).
 - Double-click to edit the script; closing the editor saves and reloads it.
 
 See `examples/pktpy_ext/README.md`.
@@ -82,6 +85,25 @@ See `examples/pktpy_ext/README.md`.
 `[pktpy_code]` is an editor box with Python highlighting; connect its outlet to a `pktpy`. Cmd-Return sends the block at the caret, Shift-Return the line. It is built without a language server (`PYC_LSP` OFF), since Python language servers complete against CPython, not pocketpy.
 
 `[pktpy_repl @pktpy <name>]` is a console that runs code through the `pktpy` with that `@name`; the first `pktpy` without `@name` is `__main__`.
+
+### Timing and threads
+
+Python runs on Max's main thread by default, so a busy patch delays it and a long computation blocks Max. Three options avoid this:
+
+| Need | Use |
+|-|-|
+| Send computed events, such as MIDI notes, on time | `api.schedule(time, outlet, message, *args)` |
+| Answer messages and clocks on time | `[pktpy_ext my_script.py @thread scheduler]` |
+| Run a long computation in the background | `api.Worker(source)` |
+
+The first two need Overdrive on. A worker takes its functions as source code and returns copies:
+
+```python
+worker = api.Worker("def total(xs): return sum(xs)")
+worker.call("total", [1, 2, 3], done=lambda n: api.post(str(n)))
+```
+
+Each has limits; see "Timed Output" and "Threads" in `docs/API_REFERENCE.md`.
 
 ## Building
 
@@ -115,7 +137,8 @@ source/
 │   │   ├── repl.c/h        # py_repl_abi.h interface used by pktpy_repl
 │   │   ├── convert.c/h     # Python list/tuple to Max atoms
 │   │   ├── deferred.c/h    # api.defer calls kept alive until they run
-│   │   └── tests/          # api, convert, deferred and repl tests (no Max needed)
+│   │   ├── preset_call.h   # Calls Max's variadic preset_store
+│   │   └── tests/          # api, convert, deferred, preset and repl tests (no Max needed)
 │   ├── pktpy_ext/          # Write-externals-in-Python external
 │   │   ├── pktpy_ext.c/h   # Max external for Python-based objects
 │   │   ├── call.c/h        # Calls script methods, sets self.inlet
@@ -143,8 +166,9 @@ examples/
 │   ├── README.md           # Complete pktpy_ext documentation
 │   ├── simple.py           # Basic example
 │   ├── counter.py          # Counter with state
-│   └── scale.py            # Multi-inlet example
-└── tests/                  # Python tests for the pktpy external
+│   ├── scale.py            # Multi-inlet example
+│   └── sequencer.py        # Step sequencer with api.schedule
+└── tests/                  # Python tests that run in Max, for pktpy and pktpy_ext
 help/                       # .maxhelp files, one per external
 docs/refpages/pktpy/        # Reference pages (.maxref.xml), one per external
 patchers/tests/             # Regression patches, and the api tests that run in Max

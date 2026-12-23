@@ -55,6 +55,25 @@ static bool Symbol__repr__(int argc, py_Ref argv) {
     return true;
 }
 
+// Method: wrap(pointer): a t_symbol*, e.g. an item of a Linklist
+static bool Symbol_wrap(int argc, py_Ref argv) {
+    PY_CHECK_ARGC(2);
+    PY_CHECK_ARG_TYPE(1, tp_int);
+    if (py_toint(py_arg(1)) == 0) {
+        return ValueError("Cannot wrap null pointer");
+    }
+    ((SymbolObject*)py_touserdata(py_arg(0)))->sym = (t_symbol*)py_toint(py_arg(1));
+    py_newnone(py_retval());
+    return true;
+}
+
+// Method: pointer()
+static bool Symbol_pointer(int argc, py_Ref argv) {
+    PY_CHECK_ARGC(1);
+    py_newint(py_retval(), (py_i64)((SymbolObject*)py_touserdata(py_arg(0)))->sym);
+    return true;
+}
+
 static bool Symbol_get_name(int argc, py_Ref argv) {
     PY_CHECK_ARGC(1);
     SymbolObject* self = py_touserdata(py_arg(0));

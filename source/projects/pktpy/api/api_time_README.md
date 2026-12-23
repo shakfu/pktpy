@@ -128,7 +128,7 @@ ms = itm.sampstoms(44100.0)
 api.post(f"44100 samples = {ms} ms")
 ```
 
-#### `bbutoticsk(bars: int, beats: int, units: float) -> float`
+#### `bbutoticks(bars: int, beats: int, units: float) -> float`
 
 Convert bars/beats/units to ticks.
 
@@ -142,7 +142,7 @@ Convert bars/beats/units to ticks.
 **Example:**
 ```python
 # Convert bar 2, beat 1 to ticks
-ticks = itm.bbutoticsk(2, 1, 0.0)
+ticks = itm.bbutoticks(2, 1, 0.0)
 api.post(f"Bar 2, beat 1 = {ticks} ticks")
 ```
 
@@ -358,7 +358,7 @@ def toggle_transport():
         itm.resume()
 
 def goto_bar(bar_num):
-    ticks = itm.bbutoticsk(bar_num, 1, 0.0)
+    ticks = itm.bbutoticks(bar_num, 1, 0.0)
     current = itm.getticks()
     itm.seek(current, ticks)
 ```
@@ -372,7 +372,7 @@ itm = api.ITM()
 
 # Convert musical time to samples
 bars, beats, units = 2, 1, 0.0
-ticks = itm.bbutoticsk(bars, beats, units)
+ticks = itm.bbutoticks(bars, beats, units)
 ms = itm.tickstoms(ticks)
 samples = itm.mstosamps(ms)
 

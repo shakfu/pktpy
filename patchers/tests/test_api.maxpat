@@ -13,7 +13,7 @@
 			200,
 			120,
 			700,
-			575
+			590
 		],
 		"autosave": 0,
 		"boxes": [
@@ -165,7 +165,7 @@
 						480,
 						22
 					],
-					"text": "exec \"run_tests('test_module', 'test_external', 'test_object', 'test_object_registration', 'test_message', 'test_inlet', 'test_outlet', 'test_patcher_manipulation')\"",
+					"text": "exec \"run_tests('test_module', 'test_external', 'test_object', 'test_object_registration', 'test_message', 'test_inlet', 'test_preset', 'test_pattr', 'test_outlet', 'test_patcher_manipulation')\"",
 					"outlettype": [
 						""
 					]
@@ -267,7 +267,7 @@
 						480,
 						22
 					],
-					"text": "exec \"run_tests('test_time', 'test_clock', 'test_qelem', 'test_defer', 'test_systhread')\"",
+					"text": "exec \"run_tests('test_time', 'test_schedule', 'test_clock', 'test_qelem', 'test_defer', 'test_thread', 'test_worker', 'test_systhread')\"",
 					"outlettype": [
 						""
 					]
@@ -297,7 +297,7 @@
 					"numoutlets": 3,
 					"patching_rect": [
 						20,
-						435,
+						450,
 						130,
 						22
 					],
@@ -317,7 +317,7 @@
 					"numoutlets": 1,
 					"patching_rect": [
 						20,
-						470,
+						485,
 						80,
 						22
 					],
@@ -335,7 +335,7 @@
 					"numoutlets": 1,
 					"patching_rect": [
 						20,
-						505,
+						520,
 						320,
 						22
 					],
@@ -353,7 +353,7 @@
 					"numoutlets": 0,
 					"patching_rect": [
 						170,
-						470,
+						485,
 						120,
 						22
 					],

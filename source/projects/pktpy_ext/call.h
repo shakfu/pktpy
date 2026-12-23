@@ -19,6 +19,12 @@ typedef enum {
 t_pktpy_ext_call pktpy_ext_call(const char* instance, const char* name, long inlet,
                                 long restore, long argc, const t_atom* argv);
 
+// Call getvalue() of the global `instance` and write its result to `out`
+// (PKTPY_EXT_MAX_ARGS atoms): one int, float, bool or str, or a list or tuple of
+// them. *count is 0 if it returned None or did not run. `sym` is gensym in Max.
+t_pktpy_ext_call pktpy_ext_getvalue(const char* instance, long inlet, t_atom* out, long* count,
+                                    t_symbol* (*sym)(const char*));
+
 // Set self.inlet on the global `instance`, if it exists.
 void pktpy_ext_set_inlet(const char* instance, long inlet);
 

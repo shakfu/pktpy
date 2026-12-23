@@ -85,3 +85,34 @@ def test_hashtab_wrap():
 def test_hashtab_rejects_list():
     h = api.Hashtab()
     assert raises(TypeError, h.__setitem__, "k", [1])
+
+
+def test_hashtab_convert():
+    values = {"i": 1, "z": 0, "f": 0.5, "s": "text"}
+    h = api.Hashtab()
+    h.update(values)
+    assert h.to_dict() == values
+    assert raises(TypeError, h.update, {"i": 9, "bad": None})
+    assert h["i"] == 1
+    box = make_box("int 5")
+    h.clear()
+    h.update({"obj": box.get_object()})
+    assert h.to_dict() == {"obj": box.get_object().pointer()}
+    assert h.to_dict(api.Object)["obj"].classname() == "int"
+
+
+def test_hashtab_wrapped_symbol():
+    """Max does not mark symbols, so they come back as pointers"""
+    h = api.Hashtab()
+    w = api.Hashtab()
+    w.wrap(h.pointer())
+    w.update({"s": "text"})
+    assert w.to_dict() == {"s": api.Symbol("text").pointer()}
+    assert w.to_dict(api.Symbol)["s"].name == "text"
+
+
+def test_hashtab_wrap_own_pointer():
+    h = api.Hashtab()
+    h.update({"f": 0.5})
+    h.wrap(h.pointer())
+    assert h.to_dict() == {"f": 0.5}

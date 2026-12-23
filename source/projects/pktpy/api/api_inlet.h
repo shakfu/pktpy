@@ -7,13 +7,14 @@
 #include "api_common.h"
 
 // ----------------------------------------------------------------------------
-// Inlet wrapper - Create additional inlets for Max objects
+// Inlet wrapper - add inlets to a live Max object, on its right
 //
-// Max provides several ways to create inlets:
-// 1. inlet_new() - General purpose, can receive any or specific messages
-// 2. intin() - Integer-typed inlet (sends in1, in2, etc. messages)
-// 3. floatin() - Float-typed inlet (sends ft1, ft2, etc. messages)
-// 4. proxy_new() - Modern approach with proxy_getinlet() to identify inlet
+// - proxy_new(): any message; proxy_getinlet() tells which inlet it came from
+// - inlet_new(): any message, or only one
+// - intin(), floatin(): a number arrives as the message in1-in9 or ft1-ft9
+//
+// SDK inlet_new, intin, floatin and proxy_new insert at index 1, which
+// renumbers existing inlets. The *_append calls used here do not.
 
 typedef struct {
     void* inlet;
@@ -21,6 +22,39 @@ typedef struct {
     bool is_proxy;
     bool owns_inlet;
 } InletObject;
+
+// Inlets made here. Max frees an owner's inlets but not its proxies.
+typedef struct InletNode {
+    void* owner;
+    void* inlet;
+    bool is_proxy;
+    struct InletNode* next;
+} InletNode;
+
+static InletNode* g_inlets = NULL;
+
+// Unlink the node for `inlet`, or any node of `owner` if inlet is NULL.
+static InletNode* inlets_take(void* owner, void* inlet) {
+    for (InletNode** p = &g_inlets; *p; p = &(*p)->next) {
+        if (inlet ? (*p)->inlet == inlet : (*p)->owner == owner) {
+            InletNode* node = *p;
+            *p = node->next;
+            return node;
+        }
+    }
+    return NULL;
+}
+
+// Call when `owner` is freed.
+static void inlets_release(void* owner) {
+    InletNode* node;
+    while ((node = inlets_take(owner, NULL))) {
+        if (node->is_proxy) {
+            object_free(node->inlet);
+        }
+        free(node);
+    }
+}
 
 static bool Inlet__new__(int argc, py_Ref argv) {
     py_Type cls = py_totype(argv);
@@ -63,120 +97,99 @@ static bool Inlet__repr__(int argc, py_Ref argv) {
 // ----------------------------------------------------------------------------
 // Module-level inlet creation functions
 
-// api.inlet_new(owner_ptr, message_name)
-// Create a general-purpose inlet
-static bool api_inlet_new(int argc, py_Ref argv) {
-    if (argc < 1 || argc > 2) {
-        return TypeError("inlet_new() takes 1-2 arguments, got %d", argc);
+static bool inlet_owner_arg(py_Ref arg, void** owner) {
+    API_MAIN_THREAD_ONLY();
+    if (!py_checktype(arg, tp_int)) {
+        return false;
     }
-    PY_CHECK_ARG_TYPE(0, tp_int);  // owner pointer
+    *owner = (void*)py_toint(arg);
+    return *owner ? true : ValueError("owner pointer is 0");
+}
 
-    py_i64 owner_ptr = py_toint(py_arg(0));
-    const char* msg = NULL;
-
-    if (argc >= 2 && py_isstr(py_arg(1))) {
-        msg = py_tostr(py_arg(1));
-    }
-
-    void* inlet = inlet_new((void*)owner_ptr, msg);
-
+// Return an Inlet for a new inlet, or raise if inlet is NULL.
+static bool inlet_added(void* owner, void* inlet, long num, bool is_proxy) {
     if (!inlet) {
         return RuntimeError("Failed to create inlet");
     }
+    InletNode* node = malloc(sizeof(InletNode));
+    if (!node) {
+        return RuntimeError("out of memory");
+    }
+    *node = (InletNode){owner, inlet, is_proxy, g_inlets};
+    g_inlets = node;
 
-    // Create InletObject wrapper
     InletObject* wrapper = py_newobject(py_retval(), g_inlet_type, 0, sizeof(InletObject));
     wrapper->inlet = inlet;
-    wrapper->inlet_num = 0;
-    wrapper->is_proxy = false;
+    wrapper->inlet_num = num;
+    wrapper->is_proxy = is_proxy;
     wrapper->owns_inlet = true;
-
     return true;
 }
 
-// api.intin(owner_ptr, inlet_number)
-// Create integer-typed inlet (sends in1, in2, etc.)
+// The inlet accepts message `in` and sends it to owner as `out`; NULL is any.
+static bool inlet_add(void* owner, const char* in, const char* out, long num) {
+    api_dynlet(owner, "dynlet_begin");
+    void* inlet = inlet_append((t_object*)owner, owner, in ? gensym(in) : NULL, out ? gensym(out) : NULL);
+    api_dynlet(owner, "dynlet_end");
+    return inlet_added(owner, inlet, num, false);
+}
+
+// api.inlet_new(owner, message=None): accepts any message, or only `message`
+static bool api_inlet_new(int argc, py_Ref argv) {
+    void* owner;
+    const char* msg = NULL;
+    if (!inlet_owner_arg(py_arg(0), &owner)) {
+        return false;
+    }
+    if (!py_isnone(py_arg(1))) {
+        PY_CHECK_ARG_TYPE(1, tp_str);
+        msg = py_tostr(py_arg(1));
+    }
+    return inlet_add(owner, msg, msg, inlet_count((t_object*)owner));
+}
+
+static bool inlet_add_number(int argc, py_Ref argv, const char* in, const char* prefix) {
+    PY_CHECK_ARGC(2);
+    PY_CHECK_ARG_TYPE(1, tp_int);
+    void* owner;
+    if (!inlet_owner_arg(py_arg(0), &owner)) {
+        return false;
+    }
+    py_i64 n = py_toint(py_arg(1));
+    if (n < 1 || n > 9) {
+        return ValueError("Inlet number must be between 1 and 9");
+    }
+    char out[8];
+    snprintf(out, sizeof(out), "%s%d", prefix, (int)n);
+    return inlet_add(owner, in, out, (long)n);
+}
+
+// api.intin(owner, n): an int arrives as the message in<n>
 static bool api_intin(int argc, py_Ref argv) {
-    PY_CHECK_ARGC(2);
-    PY_CHECK_ARG_TYPE(0, tp_int);
-    PY_CHECK_ARG_TYPE(1, tp_int);
-
-    py_i64 owner_ptr = py_toint(py_arg(0));
-    short inlet_num = (short)py_toint(py_arg(1));
-
-    if (inlet_num < 1 || inlet_num > 9) {
-        return ValueError("Inlet number must be between 1 and 9");
-    }
-
-    void* inlet = intin((void*)owner_ptr, inlet_num);
-
-    if (!inlet) {
-        return RuntimeError("Failed to create integer inlet");
-    }
-
-    InletObject* wrapper = py_newobject(py_retval(), g_inlet_type, 0, sizeof(InletObject));
-    wrapper->inlet = inlet;
-    wrapper->inlet_num = inlet_num;
-    wrapper->is_proxy = false;
-    wrapper->owns_inlet = true;
-
-    return true;
+    return inlet_add_number(argc, argv, "int", "in");
 }
 
-// api.floatin(owner_ptr, inlet_number)
-// Create float-typed inlet (sends ft1, ft2, etc.)
+// api.floatin(owner, n): a float arrives as the message ft<n>
 static bool api_floatin(int argc, py_Ref argv) {
-    PY_CHECK_ARGC(2);
-    PY_CHECK_ARG_TYPE(0, tp_int);
-    PY_CHECK_ARG_TYPE(1, tp_int);
-
-    py_i64 owner_ptr = py_toint(py_arg(0));
-    short inlet_num = (short)py_toint(py_arg(1));
-
-    if (inlet_num < 1 || inlet_num > 9) {
-        return ValueError("Inlet number must be between 1 and 9");
-    }
-
-    void* inlet = floatin((void*)owner_ptr, inlet_num);
-
-    if (!inlet) {
-        return RuntimeError("Failed to create float inlet");
-    }
-
-    InletObject* wrapper = py_newobject(py_retval(), g_inlet_type, 0, sizeof(InletObject));
-    wrapper->inlet = inlet;
-    wrapper->inlet_num = inlet_num;
-    wrapper->is_proxy = false;
-    wrapper->owns_inlet = true;
-
-    return true;
+    return inlet_add_number(argc, argv, "float", "ft");
 }
 
-// api.proxy_new(owner_ptr, inlet_id, stuffloc_ptr)
-// Create a proxy inlet (modern approach)
+// api.proxy_new(owner, id=None, stuffloc=0): id defaults to the inlet's index
 static bool api_proxy_new(int argc, py_Ref argv) {
-    PY_CHECK_ARGC(3);
-    PY_CHECK_ARG_TYPE(0, tp_int);  // owner pointer
-    PY_CHECK_ARG_TYPE(1, tp_int);  // inlet ID
-    PY_CHECK_ARG_TYPE(2, tp_int);  // stuffloc pointer
-
-    py_i64 owner_ptr = py_toint(py_arg(0));
-    long inlet_id = (long)py_toint(py_arg(1));
-    py_i64 stuffloc_ptr = py_toint(py_arg(2));
-
-    void* proxy = proxy_new((void*)owner_ptr, inlet_id, (long*)stuffloc_ptr);
-
-    if (!proxy) {
-        return RuntimeError("Failed to create proxy inlet");
+    void* owner;
+    if (!inlet_owner_arg(py_arg(0), &owner)) {
+        return false;
     }
-
-    InletObject* wrapper = py_newobject(py_retval(), g_inlet_type, 0, sizeof(InletObject));
-    wrapper->inlet = proxy;
-    wrapper->inlet_num = inlet_id;
-    wrapper->is_proxy = true;
-    wrapper->owns_inlet = true;
-
-    return true;
+    PY_CHECK_ARG_TYPE(2, tp_int);
+    long id = inlet_count((t_object*)owner);
+    if (!py_isnone(py_arg(1))) {
+        PY_CHECK_ARG_TYPE(1, tp_int);
+        id = (long)py_toint(py_arg(1));
+    }
+    api_dynlet(owner, "dynlet_begin");
+    void* proxy = proxy_append((t_object*)owner, id, (long*)py_toint(py_arg(2)));
+    api_dynlet(owner, "dynlet_end");
+    return inlet_added(owner, proxy, id, true);
 }
 
 // api.proxy_getinlet(owner_ptr) -> int
@@ -237,6 +250,7 @@ static bool api_inlet_nth(int argc, py_Ref argv) {
 // Method: delete()
 // Delete this inlet (if we own it)
 static bool Inlet_delete(int argc, py_Ref argv) {
+    API_MAIN_THREAD_ONLY();
     PY_CHECK_ARGC(1);
     InletObject* self = py_touserdata(py_arg(0));
 
@@ -248,8 +262,20 @@ static bool Inlet_delete(int argc, py_Ref argv) {
         return RuntimeError("Cannot delete inlet we don't own");
     }
 
-    inlet_delete(self->inlet);
+    InletNode* node = inlets_take(NULL, self->inlet);
     self->inlet = NULL;
+    if (!node) {
+        return RuntimeError("Inlet's object was deleted");
+    }
+    void* owner = node->owner;
+    api_dynlet(owner, "dynlet_begin");
+    if (node->is_proxy) {
+        proxy_delete(node->inlet);
+    } else {
+        inlet_delete(node->inlet);
+    }
+    api_dynlet(owner, "dynlet_end");
+    free(node);
     self->owns_inlet = false;
 
     py_newnone(py_retval());

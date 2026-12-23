@@ -252,8 +252,16 @@ This directory contains several example scripts demonstrating different features
 | `simple.py` | Basic structure with value storage and multiple message handlers |
 | `counter.py` | Counter that increments on bang with reset functionality |
 | `scale.py` | Math operations demonstrating multiple inlets |
+| `sequencer.py` | Step sequencer; `api.schedule` sends the notes on time |
 
 **Recommendation:** Start with `simple_decorated.py` or `custom_counter.py` to see the modern decorator-based approach.
+
+## Threads
+
+- `[pktpy_ext script.py @thread scheduler]`: with Overdrive on, answers messages and clocks without waiting for the main thread.
+- `api.Worker`: runs a long computation in the background.
+
+See "Threads" in `docs/API_REFERENCE.md` for the limits of each.
 
 ## API Module Reference
 
@@ -282,7 +290,7 @@ The `api` module provides extensive Max API bindings including:
 - **Timing**: Clock, ITM (tempo/timing)
 - **Data structures**: AtomArray, Dictionary, Hashtab, Linklist
 - **Audio**: Buffer access
-- **Threading**: SysThread, SysMutex
+- **Threading**: Worker (background computation), SysMutex (can freeze Max; read its warnings first)
 - **Database**: Query operations
 - **Messaging**: Send messages between objects
 - **And more...**

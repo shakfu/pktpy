@@ -4,6 +4,7 @@
 // (py_getreg does not check), and 8-13 are the VM's own temporaries.
 
 #include "call.h"
+#include "convert.h"
 
 #include <string.h>
 
@@ -67,6 +68,47 @@ t_pktpy_ext_call pktpy_ext_call(const char* instance, const char* name, long inl
         return PKTPY_EXT_FAILED;
     }
     return PKTPY_EXT_CALLED;
+}
+
+// The value to atoms; raises if it does not fit.
+static bool value_to_atoms(py_Ref value, t_atom* out, long* count, t_symbol* (*sym)(const char*))
+{
+    if (py_isnone(value)) {
+        return true;
+    }
+    int len = pktpy_seq_len(value);
+    if (len < 0) {
+        py_StackRef one = py_pushtmp();
+        *py_newtuple(one, 1) = *value;
+        len = 1;
+        value = one;
+    }
+    if (len > PKTPY_EXT_MAX_ARGS) {
+        return ValueError("getvalue: at most %d items, got %d", PKTPY_EXT_MAX_ARGS, len);
+    }
+    if (pktpy_seq_to_atoms(value, out, len, sym) != len) {
+        return TypeError("getvalue: return int, float, bool or str, or a list of them");
+    }
+    *count = len;
+    return true;
+}
+
+t_pktpy_ext_call pktpy_ext_getvalue(const char* instance, long inlet, t_atom* out, long* count,
+                                    t_symbol* (*sym)(const char*))
+{
+    *count = 0;
+    t_pktpy_ext_call r = pktpy_ext_call(instance, "getvalue", inlet, inlet, 0, NULL);
+    if (r != PKTPY_EXT_CALLED) {
+        return r;
+    }
+    py_StackRef p0 = py_peek(0);
+    py_push(py_retval());
+    bool ok = value_to_atoms(py_peek(-1), out, count, sym);
+    if (!ok) {
+        py_printexc();
+    }
+    py_clearexc(p0);
+    return ok ? PKTPY_EXT_CALLED : PKTPY_EXT_FAILED;
 }
 
 // ----------------------------------------------------------------------------

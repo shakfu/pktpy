@@ -102,24 +102,28 @@ static bool Linklist__getitem__(int argc, py_Ref argv) {
     return true;
 }
 
-// Method: wrap(pointer)
+// Method: wrap(pointer, owned=False). If owned, the linklist is freed with this object;
+// its own flags decide whether that frees the items.
 static bool Linklist_wrap(int argc, py_Ref argv) {
-    PY_CHECK_ARGC(2);
+    PY_CHECK_ARGC(3);
     LinklistObject* self = py_touserdata(py_arg(0));
     PY_CHECK_ARG_TYPE(1, tp_int);
+    PY_CHECK_ARG_TYPE(2, tp_bool);
 
-    py_i64 ptr = py_toint(py_arg(1));
-    if (ptr == 0) {
+    t_linklist* ptr = (t_linklist*)py_toint(py_arg(1));
+    if (!ptr) {
         return ValueError("Cannot wrap null pointer");
     }
 
-    // Free old linklist if we owned it
-    if (self->owns_linklist && self->linklist) {
-        object_free(self->linklist);
+    if (ptr != self->linklist) {
+        if (self->owns_linklist && self->linklist) {
+            object_free(self->linklist);
+        }
+        self->linklist = ptr;
+        self->owns_linklist = false;
     }
-
-    self->linklist = (t_linklist*)ptr;
-    self->owns_linklist = false;
+    // Wrapping its own pointer cannot give up ownership: that would leak it.
+    self->owns_linklist = self->owns_linklist || py_tobool(py_arg(2));
 
     py_newnone(py_retval());
     return true;
@@ -133,6 +137,23 @@ static bool Linklist_is_null(int argc, py_Ref argv) {
     return true;
 }
 
+// The pointer to store for a Python item
+static bool linklist_item(py_Ref value, void** item) {
+    if (py_isint(value)) {
+        *item = (void*)py_toint(value);
+    } else if (py_istype(value, g_object_type)) {
+        *item = ((MaxObject*)py_touserdata(value))->obj;
+    } else if (py_istype(value, g_box_type)) {
+        *item = ((BoxObject*)py_touserdata(value))->box;
+    } else if (py_istype(value, g_patchline_type)) {
+        *item = ((PatchlineObject*)py_touserdata(value))->patchline;
+    } else {
+        return TypeError("Linklist items must be Object, Box, Patchline or an int pointer, got '%t'",
+                         py_typeof(value));
+    }
+    return true;
+}
+
 // Method: append(item)
 static bool Linklist_append(int argc, py_Ref argv) {
     PY_CHECK_ARGC(2);
@@ -143,15 +164,8 @@ static bool Linklist_append(int argc, py_Ref argv) {
     }
 
     void* item = NULL;
-
-    // Accept Object wrapper or raw pointer
-    if (py_istype(py_arg(1), g_object_type)) {
-        MaxObject* obj_wrapper = py_touserdata(py_arg(1));
-        item = obj_wrapper->obj;
-    } else if (py_isint(py_arg(1))) {
-        item = (void*)py_toint(py_arg(1));
-    } else {
-        return TypeError("Append requires Object or integer pointer");
+    if (!linklist_item(py_arg(1), &item)) {
+        return false;
     }
 
     t_atom_long index = linklist_append(self->linklist, item);
@@ -170,15 +184,8 @@ static bool Linklist_insertindex(int argc, py_Ref argv) {
     }
 
     void* item = NULL;
-
-    // Accept Object wrapper or raw pointer
-    if (py_istype(py_arg(1), g_object_type)) {
-        MaxObject* obj_wrapper = py_touserdata(py_arg(1));
-        item = obj_wrapper->obj;
-    } else if (py_isint(py_arg(1))) {
-        item = (void*)py_toint(py_arg(1));
-    } else {
-        return TypeError("Insert requires Object or integer pointer");
+    if (!linklist_item(py_arg(1), &item)) {
+        return false;
     }
 
     long index = (long)py_toint(py_arg(2));
@@ -331,5 +338,61 @@ static bool Linklist_pointer(int argc, py_Ref argv) {
     return true;
 }
 
+
+// Method: to_list(cls=None): int pointers, or with cls each item as cls().wrap(ptr)
+static bool Linklist_to_list(int argc, py_Ref argv) {
+    py_Ref cls;
+    if (!api_class_arg(argc, argv, &cls)) {
+        return false;
+    }
+    LinklistObject* self = py_touserdata(py_arg(0));
+    if (!self->linklist) {
+        return RuntimeError("Linklist is null");
+    }
+
+    int count = (int)linklist_getsize(self->linklist);
+    py_StackRef list = py_pushtmp();
+    py_newlist(list);
+    py_StackRef value = py_pushtmp();
+    bool ok = true;
+    for (int i = 0; ok && i < count; i++) {
+        ok = api_wrap_pointer(cls, linklist_getindex(self->linklist, i), value);
+        if (ok) {
+            py_list_append(list, value);
+        }
+    }
+    if (ok) {
+        py_assign(py_retval(), list);
+    }
+    py_shrink(2);
+    return ok;
+}
+
+// Method: extend(items): a list or tuple; appends nothing if an item is wrong
+static bool Linklist_extend(int argc, py_Ref argv) {
+    PY_CHECK_ARGC(2);
+    LinklistObject* self = py_touserdata(py_arg(0));
+    if (!self->linklist) {
+        return RuntimeError("Linklist is null");
+    }
+    bool is_list = py_isinstance(py_arg(1), tp_list);
+    if (!is_list && !py_isinstance(py_arg(1), tp_tuple)) {
+        return TypeError("extend(): expected list or tuple, got '%t'", py_typeof(py_arg(1)));
+    }
+    int count = is_list ? py_list_len(py_arg(1)) : py_tuple_len(py_arg(1));
+    py_Ref items = is_list ? py_list_data(py_arg(1)) : py_tuple_data(py_arg(1));
+    void* item = NULL;
+    for (int i = 0; i < count; i++) {
+        if (!linklist_item(&items[i], &item)) {
+            return false;
+        }
+    }
+    for (int i = 0; i < count; i++) {
+        linklist_item(&items[i], &item);
+        linklist_append(self->linklist, item);
+    }
+    py_newnone(py_retval());
+    return true;
+}
 
 #endif // API_LINKLIST_H

@@ -25,6 +25,7 @@ struct t_pktpy {
     t_symbol* name;             /// name of external instance
     t_bool registered;          /// registered under name, for pktpy_repl
     char debug;                 /// post trace messages (@debug)
+    t_symbol* onpreset;         /// code to run when [preset] stores (@onpreset)
 
     // params
     float param0;               /// param-0
@@ -85,24 +86,26 @@ static bool pktpy_defer_off_main(t_pktpy* x, t_symbol* s, long argc, t_atom* arg
     return true;
 }
 
-// Register x under its name, replacing an earlier registration.
+// Register x under its name or a unique one, replacing an earlier registration.
+// Otherwise object_post() and object_error() register it as "nobox", and
+// [preset] silently drops the state of such objects.
 static void pktpy_register(t_pktpy* x)
 {
     if (x->registered) {
         object_unregister(x);
         x->registered = 0;
     }
-    if (x->name != gensym("")) {
-        object_register(CLASS_BOX, x->name, x);
-        x->registered = 1;
-    }
+    object_register(CLASS_BOX, x->name != gensym("") ? x->name : symbol_unique(), x);
+    x->registered = 1;
 }
 
 // The pocketpy VM is process-wide and cannot be re-created after py_finalize,
 // so it is set up once, shared by all instances, and finalized at Max quit.
 static void pktpy_quit(void* arg)
 {
-    py_finalize();
+    if (workers_quit()) {
+        py_finalize();
+    }
 }
 
 void pktpy_init(t_pktpy* x)
@@ -150,6 +153,29 @@ static void pktpy_assist(t_pktpy* x, void* b, long m, long a, char* s)
     }
 }
 
+static bool pktpy_run_code(t_pktpy* x, const char* code, enum py_CompileMode mode);
+static void pktpy_report_exc(py_StackRef p0);
+
+// [preset] is storing: the @onpreset code answers with api.preset_store().
+static void pktpy_preset(t_pktpy* x)
+{
+    if (x->onpreset == gensym("")) {
+        return;
+    }
+    if (!systhread_ismainthread()) {
+        object_error((t_object*)x, "preset: store from the main thread");
+        return;
+    }
+    py_StackRef p0 = py_peek(0);
+    bool prev = api_set_preset_storing(true);
+    bool ok = pktpy_run_code(x, x->onpreset->s_name, EXEC_MODE);
+    api_set_preset_storing(prev);
+    if (!ok) {
+        pktpy_report_exc(p0);
+        pktpy_bang_failure(x);
+    }
+}
+
 void ext_main(void* r)
 {
     t_class* c = class_new("pktpy", (method)pktpy_new,
@@ -174,6 +200,7 @@ void ext_main(void* r)
     class_addmethod(c, (method)pktpy_okclose,    "okclose",    A_CANT,    0);
     class_addmethod(c, (method)pktpy_assist,     "assist",     A_CANT,    0);
     class_addmethod(c, (method)buffers_notify,   "notify",     A_CANT,    0);
+    class_addmethod(c, (method)pktpy_preset,     "preset",     0);
 
     // pktpy_repl interface: py_repl_abi.h
     class_addmethod(c, (method)pktpy_repl_abi,       "repl_abi",       A_CANT, 0);
@@ -188,6 +215,10 @@ void ext_main(void* r)
     CLASS_ATTR_BASIC(c,     "name", 0);
     CLASS_ATTR_SAVE(c,      "name", 0);
     CLASS_ATTR_ACCESSORS(c, "name", pktpy_name_get, pktpy_name_set);
+
+    CLASS_ATTR_SYM(c,       "onpreset", 0, t_pktpy, onpreset);
+    CLASS_ATTR_LABEL(c,     "onpreset", 0, "code to run when [preset] stores");
+    CLASS_ATTR_SAVE(c,      "onpreset", 0);
 
     CLASS_ATTR_CHAR(c,      "debug", 0, t_pktpy, debug);
     CLASS_ATTR_STYLE_LABEL(c, "debug", 0, "onoff", "post trace messages");
@@ -221,6 +252,8 @@ void* pktpy_new(t_symbol* s, long argc, t_atom* argv)
         x->p_outlet_left = outlet_new(x, NULL);
 
         x->name = gensym("");
+        x->onpreset = gensym("");
+        pktpy_register(x);
 
         x->param0 = 7.0;
         x->param1 = 500.0;
@@ -242,6 +275,8 @@ void* pktpy_new(t_symbol* s, long argc, t_atom* argv)
 
 void pktpy_free(t_pktpy* x) {
     buffers_release(x);
+    inlets_release(x);
+    schedule_release(x);
     if (x->registered) {
         object_unregister(x);
     }

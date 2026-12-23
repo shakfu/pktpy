@@ -160,7 +160,7 @@ Python scripts have access to the `api` module which provides:
   - Buffer access
   - Dictionary, Hashtab, Linklist
   - Database operations
-  - Threading (SysThread, SysMutex)
+  - Threading (Worker, SysMutex)
   - And more (see `pktpy_api.h`)
 
 ## Comparison to js Object

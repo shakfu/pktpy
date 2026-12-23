@@ -90,6 +90,10 @@
 			<digest>Patch-wide name</digest>
 			<description>Registers the object under this name. pktpy_repl links to a pktpy object by this name.</description>
 		</attribute>
+		<attribute name="onpreset" get="1" set="1" type="symbol" size="1">
+			<digest>Code to run when a preset is stored</digest>
+			<description>Runs when a connected preset object stores a slot. The code saves state with api.preset_store().</description>
+		</attribute>
 		<attribute name="debug" get="1" set="1" type="int" size="1">
 			<digest>Post trace messages</digest>
 			<description>When on, posts a trace of each message to the Max console.</description>

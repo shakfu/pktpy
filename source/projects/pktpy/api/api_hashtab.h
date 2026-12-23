@@ -12,7 +12,8 @@
 
 typedef struct {
     t_hashtab* hashtab;
-    bool owns_hashtab;
+    bool owns_hashtab;  // Whether we should free it
+    bool has_atoms;     // Created here, so memory entries are t_atoms: hashtab_value()
 } HashtabObject;
 
 static bool Hashtab__new__(int argc, py_Ref argv) {
@@ -27,6 +28,7 @@ static bool Hashtab__new__(int argc, py_Ref argv) {
 
     wrapper->hashtab = hashtab_new(slotcount);
     wrapper->owns_hashtab = true;
+    wrapper->has_atoms = true;
 
     return true;
 }
@@ -97,17 +99,11 @@ static bool Hashtab__contains__(int argc, py_Ref argv) {
 // Value of an entry, into py_retval(). A hashtab stores a pointer-sized value and
 // flags, not a type, so str and float values are stored as t_atoms marked
 // OBJ_FLAG_MEMORY (the hashtab frees them). In a wrapped hashtab, memory entries
-// belong to other code and come back as an int pointer.
-static bool hashtab_value(HashtabObject* self, t_symbol* key, t_object* val, long flags) {
-    if (self->owns_hashtab && (flags & OBJ_FLAG_MEMORY)) {
+// belong to other code and come back as an int pointer. So do symbols: Max marks
+// them as it marks integers.
+static bool hashtab_value(HashtabObject* self, t_object* val, long flags) {
+    if (self->has_atoms && (flags & OBJ_FLAG_MEMORY)) {
         return atom_to_py((t_atom*)val);
-    }
-    t_atom_long long_val = 0;
-    t_symbol* sym_val = NULL;
-    if (hashtab_lookuplong(self->hashtab, key, &long_val) != MAX_ERR_NONE
-        && hashtab_lookupsym(self->hashtab, key, &sym_val) == MAX_ERR_NONE && sym_val) {
-        py_newstr(py_retval(), sym_val->s_name);
-        return true;
     }
     py_newint(py_retval(), (py_i64)val);
     return true;
@@ -129,7 +125,7 @@ static bool Hashtab__getitem__(int argc, py_Ref argv) {
     t_object* val = NULL;
     long flags = 0;
     if (hashtab_lookupflags(self->hashtab, key, &val, &flags) == MAX_ERR_NONE) {
-        return hashtab_value(self, key, val, flags);
+        return hashtab_value(self, val, flags);
     }
 
     // Key not found
@@ -161,9 +157,9 @@ static bool Hashtab__setitem__(int argc, py_Ref argv) {
     } else if (py_istype(value, g_object_type)) {
         MaxObject* obj_wrapper = py_touserdata(value);
         err = hashtab_storeflags(self->hashtab, key, obj_wrapper->obj, OBJ_FLAG_DATA);
-    } else if (!self->owns_hashtab && py_isstr(value)) {
+    } else if (!self->has_atoms && py_isstr(value)) {
         err = hashtab_storesym(self->hashtab, key, gensym(py_tostr(value)));
-    } else if (self->owns_hashtab && (py_isstr(value) || py_isfloat(value))) {
+    } else if (self->has_atoms && (py_isstr(value) || py_isfloat(value))) {
         t_atom* a = api_new_atoms(1);
         if (!a) {
             return RuntimeError("Failed to allocate memory");
@@ -185,24 +181,29 @@ static bool Hashtab__setitem__(int argc, py_Ref argv) {
     return true;
 }
 
-// Method: wrap(pointer)
+// Method: wrap(pointer, owned=False). If owned, the hashtab is freed with this object;
+// its own flags decide whether that frees the items.
 static bool Hashtab_wrap(int argc, py_Ref argv) {
-    PY_CHECK_ARGC(2);
+    PY_CHECK_ARGC(3);
     HashtabObject* self = py_touserdata(py_arg(0));
     PY_CHECK_ARG_TYPE(1, tp_int);
+    PY_CHECK_ARG_TYPE(2, tp_bool);
 
-    py_i64 ptr = py_toint(py_arg(1));
-    if (ptr == 0) {
+    t_hashtab* ptr = (t_hashtab*)py_toint(py_arg(1));
+    if (!ptr) {
         return ValueError("Cannot wrap null pointer");
     }
 
-    // Free old hashtab if we owned it
-    if (self->owns_hashtab && self->hashtab) {
-        object_free(self->hashtab);
+    if (ptr != self->hashtab) {
+        if (self->owns_hashtab && self->hashtab) {
+            object_free(self->hashtab);
+        }
+        self->hashtab = ptr;
+        self->owns_hashtab = false;
+        self->has_atoms = false;
     }
-
-    self->hashtab = (t_hashtab*)ptr;
-    self->owns_hashtab = false;
+    // Wrapping its own pointer cannot give up ownership: that would leak it.
+    self->owns_hashtab = self->owns_hashtab || py_tobool(py_arg(2));
 
     py_newnone(py_retval());
     return true;
@@ -252,7 +253,7 @@ static bool Hashtab_lookup(int argc, py_Ref argv) {
         return true;
     }
 
-    return hashtab_value(self, key, val, flags);
+    return hashtab_value(self, val, flags);
 }
 
 // Method: delete(key)
@@ -375,6 +376,91 @@ static bool Hashtab_pointer(int argc, py_Ref argv) {
 
     py_i64 ptr = (py_i64)self->hashtab;
     py_newint(py_retval(), ptr);
+    return true;
+}
+
+// Method: to_dict(cls=None). With cls, pointer values are wrapped: cls().wrap(ptr).
+static bool Hashtab_to_dict(int argc, py_Ref argv) {
+    py_Ref cls;
+    if (!api_class_arg(argc, argv, &cls)) {
+        return false;
+    }
+    HashtabObject* self = py_touserdata(py_arg(0));
+    if (!self->hashtab) {
+        return RuntimeError("Hashtab is null");
+    }
+
+    long count = 0;
+    t_symbol** keys = NULL;
+    if (hashtab_getkeys(self->hashtab, &count, &keys) != MAX_ERR_NONE) {
+        return RuntimeError("Failed to get hashtab keys");
+    }
+
+    py_StackRef dict = py_pushtmp();
+    py_newdict(dict);
+    py_StackRef value = py_pushtmp();
+    bool ok = true;
+    for (long i = 0; ok && i < count; i++) {
+        t_object* val = NULL;
+        long flags = 0;
+        if (hashtab_lookupflags(self->hashtab, keys[i], &val, &flags) != MAX_ERR_NONE) {
+            continue;
+        }
+        ok = hashtab_value(self, val, flags);
+        if (ok) {
+            py_assign(value, py_retval());
+            if (cls && py_isint(value) && !(flags & OBJ_FLAG_MEMORY)) {
+                ok = api_wrap_pointer(cls, (void*)val, value);
+            }
+        }
+        ok = ok && py_dict_setitem_by_str(dict, keys[i]->s_name, value);
+    }
+    if (keys) {
+        sysmem_freeptr(keys);
+    }
+    if (ok) {
+        py_assign(py_retval(), dict);
+    }
+    py_shrink(2);
+    return ok;
+}
+
+static bool hashtab_check_entry(py_Ref key, py_Ref value, void* ctx) {
+    HashtabObject* self = ctx;
+    if (!py_isstr(key)) {
+        return TypeError("Hashtab keys must be str, got '%t'", py_typeof(key));
+    }
+    if (py_isint(value) || py_isbool(value) || py_isstr(value) || py_istype(value, g_object_type)
+        || (self->has_atoms && py_isfloat(value))) {
+        return true;
+    }
+    return TypeError("Unsupported value type for hashtab: '%t'", py_typeof(value));
+}
+
+static bool hashtab_store_entry(py_Ref key, py_Ref value, void* ctx) {
+    py_push((py_Ref)ctx);
+    py_push(key);
+    py_push(value);
+    bool ok = Hashtab__setitem__(3, py_peek(-3));
+    py_shrink(3);
+    return ok;
+}
+
+// Method: update(dict). Checks every entry first, so a wrong type stores nothing.
+static bool Hashtab_update(int argc, py_Ref argv) {
+    PY_CHECK_ARGC(2);
+    HashtabObject* self = py_touserdata(py_arg(0));
+    if (!self->hashtab) {
+        return RuntimeError("Hashtab is null");
+    }
+    if (!py_isinstance(py_arg(1), tp_dict)) {
+        return TypeError("update(): expected dict, got '%t'", py_typeof(py_arg(1)));
+    }
+    if (!py_dict_apply(py_arg(1), hashtab_check_entry, self)
+        || !py_dict_apply(py_arg(1), hashtab_store_entry, py_arg(0))) {
+        return false;
+    }
+    py_newnone(py_retval());
     return true;
 }
 

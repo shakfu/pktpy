@@ -170,6 +170,9 @@ void pk__add_module_pickle() {
 
 static bool pkl__write_object(PickleObject* buf, py_TValue* obj);
 
+// `loads` holds unflushed items on the value stack, so flush long containers in parts
+#define PKL_FILL_BATCH 256
+
 static bool pkl__write_array(PickleObject* buf, PickleOp op, py_TValue* arr, int length) {
     for(int i = 0; i < length; i++) {
         bool ok = pkl__write_object(buf, arr + i);
@@ -190,6 +193,11 @@ static bool pkl__write_dict_kv(py_Ref k, py_Ref v, void* ctx) {
     if(!pkl__write_object(self->buf, k)) return false;
     if(!pkl__write_object(self->buf, v)) return false;
     self->length++;
+    if(self->length == PKL_FILL_BATCH) {
+        pkl__emit_op(self->buf, PKL_FILL_DICT);
+        pkl__emit_int(self->buf, self->length);
+        self->length = 0;
+    }
     return true;
 }
 
@@ -286,9 +294,13 @@ static bool pkl__write_object(PickleObject* buf, py_TValue* obj) {
                 // (e.g. `__reduce__`) which can reallocate the list
                 if(i >= py_list_len(obj)) return ValueError("list changed size during pickling");
                 if(!pkl__write_object(buf, py_list_data(obj) + i)) return false;
+                if((i + 1) % PKL_FILL_BATCH == 0) {
+                    pkl__emit_op(buf, PKL_FILL_LIST);
+                    pkl__emit_int(buf, PKL_FILL_BATCH);
+                }
             }
             pkl__emit_op(buf, PKL_FILL_LIST);
-            pkl__emit_int(buf, length);
+            pkl__emit_int(buf, length % PKL_FILL_BATCH);
             return true;
         }
         case tp_tuple: {
@@ -547,6 +559,10 @@ bool py_pickle_loads_body(const unsigned char* p, int memo_length, c11_smallmap_
     py_StackRef p0 = py_peek(0);
     py_Ref p_memo = py_newtuple(py_pushtmp(), memo_length);
     while(true) {
+        // each op pushes at most one value
+        if(py_peek(0) >= pk_current_vm->stack.end) {
+            return ValueError("pickle data is too deep, or has a tuple that is too long");
+        }
         PickleOp op = (PickleOp)*p;
         p++;
         switch(op) {

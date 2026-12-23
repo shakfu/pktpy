@@ -19,9 +19,10 @@ TEST_FILES = [
     "test_api_types", "test_atom_utils", "test_atomarray", "test_parse",
     "test_dictionary", "test_hashtab", "test_linklist", "test_module",
     "test_external", "test_object", "test_object_registration", "test_message",
-    "test_inlet", "test_outlet", "test_patcher_manipulation", "test_table",
+    "test_inlet", "test_preset", "test_pattr", "test_schedule", "test_outlet", "test_patcher_manipulation", "test_table",
     "test_buffer", "test_path", "test_database", "test_time",
-    "test_clock", "test_qelem", "test_defer", "test_systhread",
+    "test_thread", "test_clock", "test_qelem", "test_defer", "test_worker",
+    "test_systhread",
 ]
 
 TIMEOUT = 5000   # ms

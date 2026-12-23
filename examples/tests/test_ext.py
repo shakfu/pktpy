@@ -110,6 +110,147 @@ def test_ext_script_counts():
     assert len(simple._outlets) == 2 and simple.inlet == 0
 
 
+def counts(box):
+    """The inlets and outlets that patch cords can reach"""
+    other = make_box("t 1 1 1 1 1 1 1 1")
+    n = [0, 0]
+    for side in (0, 1):
+        while True:
+            try:
+                if side == 0:
+                    PATCHER.disconnect(other, 0, box, n[0])
+                else:
+                    PATCHER.disconnect(box, n[1], other, 0)
+            except IndexError:
+                break
+            n[side] += 1
+    return tuple(n)
+
+
+def test_ext_load_changes_counts():
+    """Loading a script with other counts changes the box and keeps its cords"""
+    box = make_box("pktpy_ext simple.py")
+    ptr = box.get_object().pointer()
+    first = counts(box)
+    dst = make_box("int")
+    PATCHER.connect(box, 0, dst, 0)
+    api.send_anything(ptr, "load", "scale.py")
+    scale = instance("ScaleValue")
+    assert counts(box) == (scale.inlets, scale.outlets) and counts(box) != first
+    api.send_anything(ptr, "load", "simple.py")
+    assert counts(box) == first
+    assert PATCHER.disconnect(box, 0, dst, 0) is True
+
+
+def test_ext_added_inlets():
+    """A proxy sets self.inlet; intin and floatin call the methods in<n> and ft<n>"""
+    me = ME.get_box()
+    src = make_box("float")
+    before = counts(me)[0]
+    added = [api.proxy_new(EXT.this), api.intin(EXT.this, 1), api.floatin(EXT.this, 2)]
+    EXT.inlets_seen.clear()
+    EXT.received.clear()
+    for i in range(3):
+        PATCHER.connect(src, 0, me, before + i)
+        api.send_float(src.get_object().pointer(), 2.0)
+        PATCHER.disconnect(src, 0, me, before + i)
+    received = list(EXT.received)
+    for inlet in added:
+        inlet.delete()
+    assert counts(me)[0] == before
+    assert EXT.inlets_seen[0] == before
+    assert received == [("float", 2.0), ("in1", 2), ("ft2", 2.0)], str(received)
+
+
+def test_ext_preset():
+    """[preset] sends back the messages that preset() stored, in order"""
+    preset = make_box("preset")
+    PATCHER.connect(preset, 0, ME.get_box(), 0)
+    ptr = preset.get_object().pointer()
+    EXT.to_store = [("note", 7, 1.5, "a b, c; $1", -2 ** 31), ("int", 5),
+                    ("list", list(range(29))), ("float", 0.25)]
+    api.send_anything(ptr, "store", 1)
+    expected = [("note", 7, 1.5, "a b, c; $1", -2 ** 31), ("int", 5),
+                tuple(["list"] + list(range(29))), ("float", 0.25)]
+    got = sent(api.send_int, ptr, 1)
+    assert got == expected, str(got)
+    EXT.to_store = [("int", 9)]
+    api.send_anything(ptr, "store", 2)
+    assert sent(api.send_int, ptr, 2) == [("int", 9)]
+    assert sent(api.send_int, ptr, 1) == expected
+
+
+def test_ext_preset_int_and_set():
+    preset = make_box("preset")
+    PATCHER.connect(preset, 0, ME.get_box(), 0)
+    ptr = preset.get_object().pointer()
+    EXT.preset_calls = [api.preset_int, api.preset_set]
+    EXT.to_store = []
+    api.send_anything(ptr, "store", 1)
+    EXT.preset_calls = []
+    got = sent(api.send_int, ptr, 1)
+    assert got == [("int", 3), ("set", 3)], str(got)
+
+
+def test_ext_schedule():
+    """Events arrive in time order, and not before their time"""
+    out = EXT._outlets[0]
+    EXT.received.clear()
+    now = api.clock_getftime()
+    api.schedule(now + 120, out, "note", 60, 0.5, "a")
+    api.schedule(now + 60, out, "int", 1)
+    api.schedule(now + 60, out, "float", 2)
+    api.schedule(now + 60, out, "list", [3, 4])
+    api.schedule(now - 1000, out, "bang")
+    api.schedule(now + 5000, out, "int", 99)
+    assert EXT.received == []
+    yield lambda: len(EXT.received) >= 5
+    assert api.clock_getftime() - now >= 119
+    assert EXT.received == [("bang",), ("int", 1), ("float", 2.0), ("list", 3, 4),
+                            ("note", 60, 0.5, "a")], str(EXT.received)
+    assert api.unschedule(out) == 1
+
+
+def test_ext_schedule_outlet_deleted():
+    """Loading a script with fewer outlets, or deleting the object, drops events"""
+    box = make_box("pktpy_ext simple.py")
+    outlets = instance("Simple")._outlets
+    now = api.clock_getftime()
+    for i in range(20):
+        api.schedule(now + 40 + i, outlets[0], "int", i)
+        api.schedule(now + 40 + i, outlets[1], "int", i)
+    api.send_anything(box.get_object().pointer(), "load", "counter.py")
+    PATCHER.deleteobj(box)
+    yield 150
+
+
+def test_ext_sequencer_example():
+    box = make_box("pktpy_ext sequencer.py")
+    ptr = box.get_object().pointer()
+    PATCHER.connect(box, 0, ME.get_box(), 1)
+    EXT.received.clear()
+    api.send_anything(ptr, "tempo", 600)        # 25 ms steps
+    api.send_int(ptr, 1)
+    yield lambda: len(EXT.received) >= 9
+    api.send_int(ptr, 0)
+    assert EXT.received[:9] == [("list", 60, 110), ("list", 63, 80), ("list", 67, 80),
+                                ("list", 70, 80), ("list", 72, 110), ("list", 70, 80),
+                                ("list", 67, 80), ("list", 63, 80), ("list", 60, 110)]
+    yield 50
+    count = len(EXT.received)
+    yield 200
+    assert len(EXT.received) == count           # stopped
+
+
+def test_ext_added_outlet():
+    box = make_box("pktpy_ext simple.py")
+    n = counts(box)[1]
+    out = api.Outlet(box.get_object().pointer(), "")
+    assert counts(box)[1] == n + 1
+    PATCHER.connect(box, n, ME.get_box(), 1)
+    assert sent(out.int, 5) == [("int", 5)]
+
+
 def test_ext_class_is_the_scripts_own():
     """Each script runs its own class, whichever loaded last"""
     make_box("pktpy_ext simple.py")

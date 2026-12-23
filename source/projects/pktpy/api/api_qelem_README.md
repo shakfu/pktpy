@@ -160,24 +160,12 @@ q.set()
 
 ## Thread Safety
 
-Qelems are designed to be set from any thread but execute in the main scheduler thread. This makes them safe for cross-thread communication.
-
-```python
-def worker_thread():
-    # Do some work
-    result = compute_something()
-
-    # Schedule UI update from worker thread
-    ui_qelem.set()
-
-thread = api.SysThread(worker_thread)
-thread.start()
-```
+A qelem can be set from any thread. Its callback runs on the main thread. In `[pktpy_ext @thread scheduler]`, use one for UI updates.
 
 ## Notes
 
-- The callback is executed in Max's main scheduler thread
-- Callbacks should be quick to avoid blocking the scheduler
+- The callback runs on Max's main thread
+- Callbacks should be quick to avoid blocking Max
 - User data is kept alive via `py_setslot` - no manual reference counting needed
 - The qelem is automatically freed when the Python object is garbage collected
 - Setting an already-set qelem is safe (no-op)
@@ -200,5 +188,5 @@ The callback wrapper bridges C to Python:
 ## See Also
 
 - Clock API - For time-based scheduling
-- SysThread API - For background thread execution
+- `api.Worker` - For background computation
 - Max documentation on qelems

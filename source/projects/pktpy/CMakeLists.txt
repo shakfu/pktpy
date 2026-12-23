@@ -55,6 +55,9 @@ target_include_directories(pktpy_convert_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR
 target_link_libraries(pktpy_convert_test PRIVATE pocketpy)
 add_test(NAME pktpy_convert_test COMMAND pktpy_convert_test)
 
+add_executable(pktpy_preset_test tests/preset_test.c)
+add_test(NAME pktpy_preset_test COMMAND pktpy_preset_test)
+
 add_executable(pktpy_deferred_test tests/deferred_test.c deferred.c)
 target_include_directories(pktpy_deferred_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(pktpy_deferred_test PRIVATE pocketpy)

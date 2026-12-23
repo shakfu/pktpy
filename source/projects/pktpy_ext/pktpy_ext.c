@@ -9,10 +9,12 @@
 // globals
 
 t_class* pktpy_ext_class = NULL;
-static bool pktpy_ext_py_initialized = false;
+static bool pktpy_ext_scheduler_vm_ready = false;
 
 // ----------------------------------------------------------------------------
 // ext_main - external setup
+
+static t_max_err pktpy_ext_thread_set(t_pktpy_ext* x, t_object* attr, long argc, t_atom* argv);
 
 static void pktpy_ext_assist(t_pktpy_ext* x, void* b, long m, long a, char* s)
 {
@@ -27,6 +29,29 @@ static void pktpy_ext_assist(t_pktpy_ext* x, void* b, long m, long a, char* s)
     }
 }
 
+// [preset] is storing: the script's preset() answers with api.preset_store().
+static void pktpy_ext_preset(t_pktpy_ext* x)
+{
+    if (!systhread_ismainthread()) {
+        object_error((t_object*)x, "preset: store from the main thread");
+        return;
+    }
+    bool prev = api_set_preset_storing(true);
+    pktpy_ext_call_method(x, 0, "preset", 0, NULL);
+    api_set_preset_storing(prev);
+}
+
+// in1-in9 and ft1-ft9. Max passes these a bare number and no selector, so each
+// needs its own function; A_GIMME would read the number as a symbol pointer.
+#define PKTPY_EXT_NUMBERED(X) X(1) X(2) X(3) X(4) X(5) X(6) X(7) X(8) X(9)
+#define X(n) \
+    static void pktpy_ext_in##n(t_pktpy_ext* x, t_atom_long v) \
+    { t_atom a; atom_setlong(&a, v); pktpy_ext_anything(x, gensym("in" #n), 1, &a); } \
+    static void pktpy_ext_ft##n(t_pktpy_ext* x, double v) \
+    { t_atom a; atom_setfloat(&a, v); pktpy_ext_anything(x, gensym("ft" #n), 1, &a); }
+PKTPY_EXT_NUMBERED(X)
+#undef X
+
 void ext_main(void* r)
 {
     t_class* c = class_new("pktpy_ext", (method)pktpy_ext_new, (method)pktpy_ext_free,
@@ -39,6 +64,13 @@ void ext_main(void* r)
     class_addmethod(c, (method)pktpy_ext_list,     "list",     A_GIMME,  0);
     class_addmethod(c, (method)pktpy_ext_anything, "anything", A_GIMME,  0);
 
+    // Inlets from api.intin and api.floatin
+#define X(n) \
+    class_addmethod(c, (method)pktpy_ext_in##n, "in" #n, A_LONG,  0); \
+    class_addmethod(c, (method)pktpy_ext_ft##n, "ft" #n, A_FLOAT, 0);
+    PKTPY_EXT_NUMBERED(X)
+#undef X
+
     // Text editor
     class_addmethod(c, (method)pktpy_ext_dblclick, "dblclick", A_CANT,   0);
     class_addmethod(c, (method)pktpy_ext_edclose,  "edclose",  A_CANT,   0);
@@ -50,7 +82,15 @@ void ext_main(void* r)
     class_addmethod(c, (method)pktpy_ext_reload,   "reload",   0);
     class_addmethod(c, (method)pktpy_ext_load,     "load",     A_DEFSYM, 0);
     class_addmethod(c, (method)pktpy_ext_assist,   "assist",   A_CANT,   0);
+    class_addmethod(c, (method)pktpy_ext_preset,   "preset",   0);
     class_addmethod(c, (method)buffers_notify,     "notify",   A_CANT,   0);
+    class_addmethod(c, (method)pktpy_ext_getvalueof, "getvalueof", A_CANT, 0);
+    class_addmethod(c, (method)pktpy_ext_setvalueof, "setvalueof", A_CANT, 0);
+
+    CLASS_ATTR_SYM(c,          "thread", 0, t_pktpy_ext, thread);
+    CLASS_ATTR_LABEL(c,        "thread", 0, "thread that runs the script");
+    CLASS_ATTR_ENUM(c,         "thread", 0, "main scheduler");
+    CLASS_ATTR_ACCESSORS(c,    "thread", NULL, pktpy_ext_thread_set);
 
     class_register(CLASS_BOX, c);
     pktpy_ext_class = c;
@@ -59,24 +99,61 @@ void ext_main(void* r)
 }
 
 // ----------------------------------------------------------------------------
-// pktpy_ext_init - initialize pocketpy (once globally)
+// pktpy_ext_init - prepare the VM of x: once per VM, main thread only
+
+static bool pktpy_ext_init_vm(void)
+{
+    // Redirect stdout to Max console
+    py_callbacks()->print = print_to_console;
+    return api_module_initialize("pktpy_ext");
+}
+
+static void pktpy_ext_quit(void* arg)
+{
+    workers_quit();
+}
 
 t_max_err pktpy_ext_init(t_pktpy_ext* x)
 {
-    if (!pktpy_ext_py_initialized) {
-        // Initialize pocketpy
+    static bool initialized = false;
+    if (!initialized) {
+        initialized = true;
         py_initialize();
-
-        // Redirect stdout to Max console
-        py_Callbacks* callbacks = py_callbacks();
-        callbacks->print = print_to_console;
-
-        // Initialize API module
-        api_module_initialize("pktpy_ext");
-
-        pktpy_ext_py_initialized = true;
+        pktpy_ext_init_vm();
+        quittask_install((method)pktpy_ext_quit, NULL);
         post("pktpy_ext: pocketpy initialized");
     }
+    if (x->vm == VM_SCHEDULER && !pktpy_ext_scheduler_vm_ready) {
+        int prev = api_vm_enter(VM_SCHEDULER);
+        pktpy_ext_scheduler_vm_ready = pktpy_ext_init_vm();
+        api_vm_leave(VM_SCHEDULER, prev);
+        if (!pktpy_ext_scheduler_vm_ready) {
+            object_error((t_object*)x, "@thread scheduler is not available: using main");
+            x->vm = VM_MAIN;
+            return MAX_ERR_GENERIC;
+        }
+    }
+    return MAX_ERR_NONE;
+}
+
+// ----------------------------------------------------------------------------
+// @thread main or scheduler. An object cannot move to another VM.
+
+static t_max_err pktpy_ext_thread_set(t_pktpy_ext* x, t_object* attr, long argc, t_atom* argv)
+{
+    t_symbol* s = argc ? atom_getsym(argv) : gensym("");
+    if (s != gensym("main") && s != gensym("scheduler")) {
+        object_error((t_object*)x, "@thread must be main or scheduler");
+        return MAX_ERR_GENERIC;
+    }
+    if (x->vm_fixed) {
+        if (s != x->thread) {
+            object_error((t_object*)x, "set @thread in the object box: it cannot change later");
+        }
+        return MAX_ERR_NONE;
+    }
+    x->thread = s;
+    x->vm = s == gensym("scheduler") ? VM_SCHEDULER : VM_MAIN;
     return MAX_ERR_NONE;
 }
 
@@ -88,8 +165,18 @@ void* pktpy_ext_new(t_symbol* s, long argc, t_atom* argv)
     t_pktpy_ext* x = (t_pktpy_ext*)object_alloc(pktpy_ext_class);
 
     if (x) {
-        // Initialize pocketpy if needed
+        // Before any object_post(), which would register x as "nobox":
+        // [preset] silently drops the state of such objects.
+        object_register(CLASS_BOX, symbol_unique(), x);
+
+        x->thread = gensym("main");
+        x->vm = VM_MAIN;
+        x->vm_fixed = false;
+        attr_args_process(x, argc, argv);
         pktpy_ext_init(x);
+        x->thread = gensym(x->vm == VM_SCHEDULER ? "scheduler" : "main");
+        x->vm_fixed = true;
+        int prev_vm = api_vm_enter(x->vm);
 
         // Initialize instance variables
         snprintf(x->py_instance_name, sizeof(x->py_instance_name),
@@ -105,6 +192,7 @@ void* pktpy_ext_new(t_symbol* s, long argc, t_atom* argv)
         x->num_outlets = 1;
         x->inlet_num = 0;
         x->inlet_current = 0;
+        x->value_count = 0;
 
         // Initialize text editor
         x->code = sysmem_newhandle(0);
@@ -122,7 +210,7 @@ void* pktpy_ext_new(t_symbol* s, long argc, t_atom* argv)
         }
 
         // Parse arguments - expect script name as first argument
-        if (argc > 0 && atom_gettype(argv) == A_SYM) {
+        if (attr_args_offset((short)argc, argv) > 0 && atom_gettype(argv) == A_SYM) {
             x->script_name = atom_getsym(argv);
 
             // Try to load the script
@@ -142,6 +230,7 @@ void* pktpy_ext_new(t_symbol* s, long argc, t_atom* argv)
         if (x->py_instance_name[0] != '\0') {
             pktpy_ext_inject_outlets(x);
         }
+        api_vm_leave(x->vm, prev_vm);
     }
 
     return (x);
@@ -177,8 +266,12 @@ static void pktpy_ext_detach_outlets(t_pktpy_ext* x)
 
 void pktpy_ext_free(t_pktpy_ext* x)
 {
+    object_unregister(x);
+    int prev_vm = api_vm_enter(x->vm);
     pktpy_ext_detach_outlets(x);
     buffers_release(x);
+    inlets_release(x);
+    schedule_release(x);
 
     // Remove Python instance from global namespace
     if (x->py_instance_name[0] != '\0') {
@@ -186,6 +279,7 @@ void pktpy_ext_free(t_pktpy_ext* x)
         py_newnone(r0);
         py_setglobal(py_name(x->py_instance_name), r0);
     }
+    api_vm_leave(x->vm, prev_vm);
 
     // Free text editor code buffer
     if (x->code) {
@@ -342,22 +436,27 @@ error:
 
 static void pktpy_ext_resize_io(t_pktpy_ext* x, long old_inlets, long old_outlets)
 {
+    if (x->num_inlets == old_inlets && x->num_outlets == old_outlets) {
+        return;
+    }
+    api_dynlet(x, "dynlet_begin");
     for (long i = old_outlets; i < x->num_outlets; i++) {
         x->outlets[i] = outlet_append((t_object*)x, NULL, NULL);
     }
     for (long i = old_outlets - 1; i >= x->num_outlets; i--) {
+        schedule_cancel(x->outlets[i]);
         outlet_delete(x->outlets[i]);
         x->outlets[i] = NULL;
     }
 
-    // No dynamic proxy API exists; proxy_new is the only way to add one.
     for (long i = old_inlets; i < x->num_inlets; i++) {
-        x->inlets[i] = proxy_new((t_object*)x, i, &x->inlet_num);
+        x->inlets[i] = proxy_append((t_object*)x, i, &x->inlet_num);
     }
     for (long i = old_inlets - 1; i >= x->num_inlets && i >= 1; i--) {
         proxy_delete(x->inlets[i]);
         x->inlets[i] = NULL;
     }
+    api_dynlet(x, "dynlet_end");
 }
 
 // ----------------------------------------------------------------------------
@@ -370,16 +469,19 @@ static t_max_err pktpy_ext_swap_script(t_pktpy_ext* x, t_symbol* s)
     long old_inlets = x->num_inlets;
     long old_outlets = x->num_outlets;
 
+    int prev_vm = api_vm_enter(x->vm);
     t_max_err err = pktpy_ext_load_script(x, s);
-    if (err != MAX_ERR_NONE) {
-        return err;
+    if (err == MAX_ERR_NONE) {
+        x->script_name = s;
+        pktpy_ext_detach_outlets(x);  // the replaced instance's
+        pktpy_ext_resize_io(x, old_inlets, old_outlets);
+        pktpy_ext_inject_outlets(x);
     }
-    x->script_name = s;
-
-    pktpy_ext_detach_outlets(x);  // the replaced instance's
-    pktpy_ext_resize_io(x, old_inlets, old_outlets);
-    pktpy_ext_inject_outlets(x);
-    return MAX_ERR_NONE;
+    api_vm_leave(x->vm, prev_vm);
+    if (err == MAX_ERR_NONE) {
+        object_notify(x, gensym("modified"), NULL);  // the new instance's value
+    }
+    return err;
 }
 
 // ----------------------------------------------------------------------------
@@ -387,6 +489,10 @@ static t_max_err pktpy_ext_swap_script(t_pktpy_ext* x, t_symbol* s)
 
 t_max_err pktpy_ext_reload(t_pktpy_ext* x)
 {
+    if (!systhread_ismainthread()) {
+        defer_low(x, (method)pktpy_ext_reload, NULL, 0, NULL);
+        return MAX_ERR_NONE;
+    }
     if (x->script_name == gensym("")) {
         object_error((t_object*)x, "no script to reload");
         return MAX_ERR_GENERIC;
@@ -405,6 +511,10 @@ t_max_err pktpy_ext_reload(t_pktpy_ext* x)
 
 t_max_err pktpy_ext_load(t_pktpy_ext* x, t_symbol* s)
 {
+    if (!systhread_ismainthread()) {
+        defer_low(x, (method)pktpy_ext_load, s, 0, NULL);
+        return MAX_ERR_NONE;
+    }
     if (s == gensym("") || s == NULL) {
         object_error((t_object*)x, "load requires a filename argument");
         return MAX_ERR_GENERIC;
@@ -478,21 +588,19 @@ t_max_err pktpy_ext_inject_outlets(t_pktpy_ext* x)
 t_max_err pktpy_ext_call_method(t_pktpy_ext* x, long inlet, const char* method_name,
                                 long argc, t_atom* argv)
 {
-    if (x->py_instance_name[0] == '\0') {
-        object_error((t_object*)x, "no Python instance");
-        return MAX_ERR_GENERIC;
-    }
     if (argc > PKTPY_EXT_MAX_ARGS) {
         object_error((t_object*)x, "too many arguments (max %d)", PKTPY_EXT_MAX_ARGS);
         return MAX_ERR_GENERIC;
     }
 
+    int prev_vm = api_vm_enter(x->vm);
     long prev = x->inlet_current;
     x->inlet_current = inlet;
     void* prev_this = api_set_this(x);
     t_pktpy_ext_call r = pktpy_ext_call(x->py_instance_name, method_name, inlet, prev, argc, argv);
     api_set_this(prev_this);
     x->inlet_current = prev;
+    api_vm_leave(x->vm, prev_vm);
 
     if (r == PKTPY_EXT_FAILED) {
         object_error((t_object*)x, "error calling method: %s", method_name);
@@ -511,12 +619,11 @@ static void pktpy_ext_deferred(t_pktpy_ext* x, t_symbol* s, short argc, t_atom* 
     pktpy_ext_call_method(x, atom_getlong(argv), s->s_name, argc - 1, argv + 1);
 }
 
-// pocketpy's VM pointer is thread-local and set only on the main thread:
-// a call from the scheduler thread (Overdrive) dereferences NULL.
-static void pktpy_ext_dispatch(t_pktpy_ext* x, t_symbol* s, long argc, t_atom* argv)
+// In VM_MAIN, a message from the scheduler thread (Overdrive on) waits for the
+// main thread.
+static void pktpy_ext_dispatch_from(t_pktpy_ext* x, long inlet, t_symbol* s, long argc, t_atom* argv)
 {
-    long inlet = proxy_getinlet((t_object*)x);
-    if (systhread_ismainthread()) {
+    if (api_vm_allowed(x->vm)) {
         pktpy_ext_call_method(x, inlet, s->s_name, argc, argv);
         return;
     }
@@ -530,6 +637,73 @@ static void pktpy_ext_dispatch(t_pktpy_ext* x, t_symbol* s, long argc, t_atom* a
         av[i + 1] = argv[i];
     }
     defer_low(x, (method)pktpy_ext_deferred, s, (short)(argc + 1), av);
+}
+
+static void pktpy_ext_dispatch(t_pktpy_ext* x, t_symbol* s, long argc, t_atom* argv)
+{
+    pktpy_ext_dispatch_from(x, proxy_getinlet((t_object*)x), s, argc, argv);
+}
+
+// ----------------------------------------------------------------------------
+// pattr: the object's value is what the script's getvalue() returns
+
+// Ask the script and keep the answer. False if there is no value.
+static bool pktpy_ext_refresh_value(t_pktpy_ext* x)
+{
+    t_atom value[PKTPY_EXT_MAX_ARGS];
+    long count = 0;
+    int prev_vm = api_vm_enter(x->vm);
+    void* prev_this = api_set_this(x);
+    t_pktpy_ext_call r = pktpy_ext_getvalue(x->py_instance_name, x->inlet_current, value, &count,
+                                            (t_symbol* (*)(const char*))gensym);
+    api_set_this(prev_this);
+    api_vm_leave(x->vm, prev_vm);
+
+    if (r == PKTPY_EXT_FAILED) {
+        object_error((t_object*)x, "error calling method: getvalue");
+    }
+    critical_enter(0);
+    x->value_count = count;
+    memcpy(x->value, value, count * sizeof(t_atom));
+    critical_exit(0);
+    return count > 0;
+}
+
+t_max_err pktpy_ext_getvalueof(t_pktpy_ext* x, long* argc, t_atom** argv)
+{
+    if (!argc || !argv) {
+        return MAX_ERR_GENERIC;
+    }
+    if (api_vm_allowed(x->vm)) {
+        pktpy_ext_refresh_value(x);
+    }
+    t_atom value[PKTPY_EXT_MAX_ARGS];
+    critical_enter(0);
+    long count = x->value_count;
+    memcpy(value, x->value, count * sizeof(t_atom));
+    critical_exit(0);
+
+    if (count == 0) {
+        *argc = 0;
+        return MAX_ERR_GENERIC;
+    }
+    // The caller may pass its own memory; it frees ours with sysmem_freeptr.
+    if (!*argv || *argc < count) {
+        *argv = (t_atom*)sysmem_newptr(count * sizeof(t_atom));
+        if (!*argv) {
+            *argc = 0;
+            return MAX_ERR_OUT_OF_MEM;
+        }
+    }
+    memcpy(*argv, value, count * sizeof(t_atom));
+    *argc = count;
+    return MAX_ERR_NONE;
+}
+
+t_max_err pktpy_ext_setvalueof(t_pktpy_ext* x, long argc, t_atom* argv)
+{
+    pktpy_ext_dispatch_from(x, 0, gensym("setvalue"), argc, argv);
+    return MAX_ERR_NONE;
 }
 
 void pktpy_ext_bang(t_pktpy_ext* x)

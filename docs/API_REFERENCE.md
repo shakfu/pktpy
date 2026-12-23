@@ -24,6 +24,8 @@ Symbol(str)       # Create symbol from string
 - `__str__()`: Returns the symbol's string value
 - `__repr__()`: Returns string representation like `Symbol('name')`
 - `__eq__(other)`: Compare with another Symbol or string
+- `wrap(pointer)`: Use an existing `t_symbol*`, e.g. an item of a `Linklist`
+- `pointer()`: Returns the `t_symbol*` as an integer
 
 #### Examples
 
@@ -73,9 +75,9 @@ Atom(Symbol)     # Create atom with symbol value
 - `getlong()`: Get value as long (truncates floats, returns 0 for symbols)
 - `getfloat()`: Get value as float (converts longs, returns 0.0 for symbols)
 - `getsym()`: Get value as Symbol (returns Symbol object)
-- `__str__()`: String conversion via `atom_getsym()->s_name`
-- `__int__()`: Integer conversion via `atom_getlong()` (enables `int(atom)`)
-- `__float__()`: Float conversion via `atom_getfloat()` (enables `float(atom)`)
+- `__str__()`: `str(atom)` is `str(atom.value)`
+- `__int__()`: `int(atom)` is `int(atom.value)`. A symbol is parsed (`"12"`) or raises `ValueError`.
+- `__float__()`: `float(atom)` is `float(atom.value)`, likewise
 - `__repr__()`: Returns string representation like `Atom(value)`
 
 #### Examples
@@ -135,13 +137,13 @@ msg = "Value: " + str(api.Atom(42))   # "Value: 42"
 
 #### Conversion Behavior
 
-The conversion methods and magic methods use Max's `atom_getlong()`, `atom_getfloat()`, and `atom_getsym()` C functions:
+The `get` methods use Max's C functions, which never raise. `int()`, `float()` and `str()` use Python's rules:
 
 | Python | Atom Method | C Function | Description |
 |--------|-------------|------------|-------------|
-| `int(a)` | `a.getlong()` | `atom_getlong()` | Extract as integer |
-| `float(a)` | `a.getfloat()` | `atom_getfloat()` | Extract as float |
-| `str(a)` | - | `atom_getsym()` | Get string representation |
+| `int(a)` | `a.getlong()` | `atom_getlong()` | Extract as integer; `getlong()` gives 0 for a symbol |
+| `float(a)` | `a.getfloat()` | `atom_getfloat()` | Extract as float; `getfloat()` gives 0.0 for a symbol |
+| `str(a)` | - | - | Get string representation |
 | - | `a.getsym()` | `atom_getsym()` | Get Symbol object |
 
 **Conversion Rules:**
@@ -765,7 +767,7 @@ Hashtab()     # Create new empty hashtab
 #### Methods
 
 **Object Management:**
-- `wrap(pointer)`: Wrap existing hashtab pointer (no ownership)
+- `wrap(pointer, owned=False)`: Wrap existing hashtab pointer. With `owned=True`, Python frees it. Use that only when Max says the caller must free it, and only once per pointer.
 - `is_null()`: Returns True if hashtab pointer is null
 - `pointer()`: Returns raw pointer value as integer
 
@@ -779,6 +781,10 @@ Hashtab()     # Create new empty hashtab
 - `keys()`: Returns list of all keys (as strings)
 - `has_key(key)`: Returns True if key exists
 - `getsize()`: Returns number of entries
+
+**Conversion:**
+- `to_dict(cls=None)`: Returns a Python dict. A hashtab keeps no types, so objects, and symbols stored by Max, come back as int pointers. With `cls`, every int value is wrapped: `cls()` then `.wrap(pointer)`. Use it only when every int is a pointer to that type.
+- `update(dict)`: Store every entry of a dict. Stores nothing if a value has an unsupported type.
 
 #### Supported Value Types
 
@@ -898,17 +904,30 @@ Linklist()     # Create new empty linklist
 #### Methods
 
 **Object Management:**
-- `wrap(pointer)`: Wrap existing linklist pointer (no ownership)
+- `wrap(pointer, owned=False)`: Wrap existing linklist pointer. With `owned=True`, Python frees it. Use that only when Max says the caller must free it, and only once per pointer.
 - `is_null()`: Returns True if linklist pointer is null
 - `pointer()`: Returns raw pointer value as integer
 
 **Adding Items:**
 - `append(pointer)`: Append object pointer to end
-- `insertindex(index, pointer)`: Insert pointer at index
+- `insertindex(pointer, index)`: Insert pointer at index
+- `extend(items)`: Append every item of a list or tuple
+
+An item is an int pointer, `Object`, `Box` or `Patchline`.
 
 **Accessing Items:**
 - `getindex(index)`: Get pointer at index (returns integer)
 - `getsize()`: Returns number of items
+- `to_list(cls=None)`: Returns a Python list of ints: pointers, or plain numbers if the list holds those, such as path ids. With `cls`, e.g. `api.Object` or `api.Symbol`, each item is wrapped: `cls()` then `.wrap(pointer)`.
+
+```python
+boxes = patcher.get_boxes().to_list(api.Box)
+
+# A linklist returned by a Max function or message
+lst = api.Linklist()
+lst.wrap(pointer)
+items = lst.to_list(api.Object)
+```
 
 **Removing Items:**
 - `chuckindex(index)`: Remove item at index
@@ -1366,6 +1385,93 @@ It works while a message runs, and in a `pktpy_ext` script's top level and `__in
 
 ---
 
+### Inlets
+
+Add inlets to a live object. `owner` is its pointer, e.g. `api.this().get_pointer()`. New inlets go on the right, so existing patch cords stay.
+
+| Function | The inlet accepts | The object receives |
+|-|-|-|
+| `proxy_new(owner, id=None, stuffloc=0)` | any message | the same message; `proxy_getinlet(owner)` gives `id`, by default the inlet's index |
+| `inlet_new(owner, message=None)` | any message, or only `message` | the same message; `proxy_getinlet` gives 0 |
+| `intin(owner, n)` | a number | the message `in<n>`, n from 1 to 9 |
+| `floatin(owner, n)` | a number | the message `ft<n>`, n from 1 to 9 |
+
+- Each returns an `api.Inlet`. `delete()` removes the inlet; `get_num()` is its `id` or `n`.
+- `inlet_count(owner)` and `inlet_nth(owner, index)` query any object. An `Inlet` from `inlet_nth` cannot be deleted.
+- `pktpy` has no `in<n>` or `ft<n>` messages: use `proxy_new`. A `pktpy_ext` script defines methods `in1`, `ft1` and so on.
+- In `pktpy_ext`, set `self.inlets` for inlets the script always has. Add others after `__init__`.
+- Added inlets are not saved with the patch. Cords to them are lost when it reopens.
+- Do not delete an inlet while handling a message that came through it.
+- A proxy keeps its `id` when an inlet to its left is deleted. Delete from the right to keep `id` equal to the index.
+
+```python
+me = api.this().get_pointer()
+right = api.proxy_new(me)
+# later, in code sent to either inlet:
+if api.proxy_getinlet(me) == right.get_num():
+    api.post("from the right inlet")
+```
+
+---
+
+### Presets
+
+Save an object's state in Max's `[preset]`. Connect the left outlet of `[preset]` to the object. When a slot is stored, `[preset]` asks the object for its state, and the object answers with messages. Recalling the slot sends those messages back, in order.
+
+| Function | Recall sends |
+|-|-|
+| `preset_store(owner, message, *args)` | `message` with `args`: int, float or str |
+| `preset_int(owner, n)` | the int `n` |
+| `preset_set(owner, n)` | `set n` |
+
+`owner` is the object's pointer. In `pktpy_ext`, define a `preset` method:
+
+```python
+def preset(self):
+    api.preset_store(self.me, "restore", self.count, self.label)   # self.me: api.this().get_pointer(), from __init__
+
+def restore(self, count, label):
+    self.count = count
+    self.label = label
+```
+
+In `pktpy`, set `@onpreset` to the code to run. Recall can send `exec`, which also bangs the right outlet:
+
+```python
+# [pktpy @onpreset save()]
+def save():
+    api.preset_store(api.this().get_pointer(), "exec", f"x = {x}")
+```
+
+- Outside a store the three functions raise `RuntimeError`.
+- An int must fit in 32 bits, and a message has at most 29 arguments; otherwise they raise `ValueError`. Floats are stored as 32-bit.
+- `preset_get_data_symbol()` returns `"preset_data"`, the SDK's name for the preset buffer.
+
+---
+
+### pattr
+
+A `pktpy_ext` script can give its object one value, which `[pattr]`, `[pattrstorage]` and `[autopattr]` read, set, store and interpolate. Define two methods:
+
+```python
+def getvalue(self):
+    return [self.count, self.label]
+
+def setvalue(self, count, label):
+    self.count = count
+    self.label = label
+```
+
+Give the object a scripting name, then use `[pattr @bindto <name>]` or `[autopattr]`.
+
+- The value is an int, float, bool or str, or a list of up to 255 of them. For a dict, return `json.dumps(d)`.
+- When the script itself changes the value, report it: `api.object_notify(self.me, "modified", 0)`. `self.me` is `api.this().get_pointer()`, saved in `__init__`. Otherwise `[pattr]` sees the change only when it next reads the value.
+- Reloading the script resets the value to the one `__init__` sets, and `[pattr]` follows.
+- With `@thread main`, a read from the scheduler thread gets the last value read on the main thread.
+- `[pktpy]` has no value: its objects share one set of globals. Use `@onpreset`.
+
+---
+
 ### api.Buffer
 
 A reference to a `buffer~` by name. `ref_new(owner_ptr, name)` binds it; `owner_ptr` is the `pktpy` or `pktpy_ext` object that owns the reference, from `api.this().get_pointer()`; any other class raises `ValueError`. Once the `buffer~` or the owner is deleted, calls raise `RuntimeError`.
@@ -1407,6 +1513,97 @@ api.send("dsp", "start")           # audio on, if the patch has signal objects
 ```
 
 A single list, tuple or `AtomArray` gives its items.
+
+---
+
+## Timed Output
+
+### api.schedule(time, outlet, message, *args)
+
+Send a message out of an `api.Outlet` at a scheduler time in milliseconds. `api.clock_getftime()` is the current time. A time in the past sends at once. Events with the same time keep their order.
+
+```python
+now = api.clock_getftime()
+out = self._outlets[0]
+api.schedule(now, out, "list", 60, 100)
+api.schedule(now + 250, out, "list", 60, 0)
+```
+
+`api.unschedule(outlet)` drops the pending events of an outlet and returns their number. They are also dropped when the object or the outlet is deleted.
+
+No Python runs when an event is sent. With Overdrive on it is sent on the scheduler thread, so scripts and drawing do not delay it. With Overdrive off, anything that blocks Max delays it. `api.Clock` callbacks run on the main thread in both cases, except in `[pktpy_ext @thread scheduler]`.
+
+To sequence, schedule events a little ahead from an `api.Clock`, and add up event times instead of using the time of the callback. See `examples/pktpy_ext/sequencer.py`. The lookahead must be longer than the main thread is ever blocked. It is also the delay before new input can change the output.
+
+In `pktpy`, wrap an outlet first: `out = api.Outlet()`, then `out.wrap(api.this().get_outlet_left())`.
+
+---
+
+## Threads
+
+Python runs on the main thread unless you choose one of these:
+
+| Need | Use |
+|-|-|
+| Send computed events on time | `api.schedule` |
+| Answer messages and clocks on time | `[pktpy_ext script.py @thread scheduler]` |
+| Long computation without blocking Max | `api.Worker` |
+
+Each option uses a separate interpreter, except `api.schedule`. Interpreters share no Python objects.
+
+### @thread scheduler
+
+`[pktpy_ext script.py @thread scheduler]` runs the script on the thread that delivers the message. With Overdrive on, a `metro` or MIDI message runs the script at once, on the scheduler thread. `api.Clock` callbacks also run there. The default, `@thread main`, defers such messages to the main thread. With Overdrive off, the attribute does not improve timing.
+
+- The attribute is fixed when the object is created.
+- All scheduler objects share one interpreter and its globals. `@thread main` objects use another.
+- One script runs at a time in that interpreter. A slow method, or loading a script, delays the others.
+- Garbage collection also delays them: about 2 ms with a list of 200,000 rows. Keep large data out of these scripts.
+- Calls for patchers, boxes, patch cords, files, databases and inlets raise `RuntimeError` on the scheduler thread. Use `api.defer`. The deferred function holds the interpreter while it runs, so keep it short.
+- With Scheduler in Audio Interrupt on, the script runs on the audio thread, so a slow method can cause dropouts. Keep methods short, or leave the setting off.
+
+### api.Worker(source)
+
+Runs functions on a background thread. `source` is Python code that defines them. It is run on the thread at the first call.
+
+```python
+import api
+
+SOURCE = """
+def rms(samples):
+    total = 0
+    for x in samples:
+        total += x * x
+    return (total / len(samples)) ** 0.5
+"""
+
+worker = api.Worker(SOURCE)
+
+def show(result):
+    api.post(str(result))
+
+worker.call("rms", [0.5] * 100000, done=show)
+```
+
+- `call(name, *args, done=None, error=None)` returns at once. `done(result)` or `error(traceback)` later runs on the main thread. Without `error`, the traceback goes to the Max console.
+- `pending()` is the number of calls that have not finished. Check it to skip input that arrives faster than it is processed.
+
+Calls to one worker run in order. Different workers run in parallel. Globals persist between calls.
+
+Limits:
+
+- Arguments and results are copied with `pickle`: numbers, strings, lists, dicts, and so on. `api` objects cannot be passed, and tuples are limited to about 16,000 items.
+- Copying uses the calling thread: about 10 ms for 1 million floats, each way.
+- The source cannot import `api`. Pass data in, and use the result in `done`.
+- A call cannot be stopped. Quitting Max ends it.
+- Create a worker on the main thread, and keep it for reuse. At most 14 exist at once.
+- `pkpy.ComputeThread` cannot use the interpreters that workers have used, from 14 down, or number 15.
+
+### api.SysMutex()
+
+A Max mutex, for sharing with another external through `pointer()`. Python data does not need one, because interpreters share no objects.
+
+**Warning:** `lock()` can freeze Max. It waits without limit while other code holds the mutex; prefer `trylock()`. pocketpy has no `finally`, so an exception before `unlock()` leaves it locked. See `source/projects/pktpy/api/api_systhread_README.md` for the other hazards.
 
 ---
 

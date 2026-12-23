@@ -119,54 +119,7 @@ api.send_message(obj_ptr, "list", aa)
 
 ## Preset Functions
 
-### `preset_store(fmt: str)`
-
-Store preset data.
-
-**Parameters:**
-- `fmt` (str): Format string for preset data
-
-**Example:**
-```python
-api.preset_store("preset_data")
-```
-
-### `preset_set(obj_ptr: int, value: int)`
-
-Set preset value for an object.
-
-**Parameters:**
-- `obj_ptr` (int): Object pointer
-- `value` (int): Preset number
-
-**Example:**
-```python
-api.preset_set(obj_ptr, 1)
-```
-
-### `preset_int(obj_ptr: int, value: int)`
-
-Send preset int to object.
-
-**Parameters:**
-- `obj_ptr` (int): Object pointer
-- `value` (int): Integer value
-
-**Example:**
-```python
-api.preset_int(obj_ptr, 42)
-```
-
-### `preset_get_data_symbol() -> str`
-
-Get the preset data symbol name.
-
-**Returns:** String "preset_data"
-
-**Example:**
-```python
-symbol = api.preset_get_data_symbol()
-```
+See "Presets" in `docs/API_REFERENCE.md`.
 
 ## Common Use Cases
 
@@ -297,38 +250,6 @@ def send_complex_message(obj_ptr):
     api.send_message(obj_ptr, "list", aa)
 ```
 
-### Preset Integration
-
-```python
-import api
-
-class PresetManager:
-    """Manage preset storage and recall"""
-
-    def __init__(self):
-        self.objects = {}
-
-    def register(self, name, obj_ptr):
-        """Register object for preset management"""
-        self.objects[name] = obj_ptr
-
-    def store_preset(self, preset_num):
-        """Store current state as preset"""
-        api.preset_store(f"preset_{preset_num}")
-        api.post(f"Stored preset {preset_num}")
-
-    def recall_preset(self, preset_num):
-        """Recall preset for all objects"""
-        for name, obj_ptr in self.objects.items():
-            api.preset_set(obj_ptr, preset_num)
-
-# Usage
-pm = PresetManager()
-pm.register("slider", slider_ptr)
-pm.register("number", number_ptr)
-pm.store_preset(1)
-```
-
 ## Error Handling
 
 ```python
@@ -395,18 +316,9 @@ if result:
     pass
 ```
 
-4. **Use Defer for Thread Safety**:
+4. **Send results of background work from `done`**, which runs on the main thread:
 ```python
-def worker_thread():
-    # Don't send messages directly from thread!
-    result = compute_something()
-
-    # Use Qelem to defer to main thread
-    def send_result():
-        api.send_int(obj_ptr, result)
-
-    q = api.Qelem(send_result)
-    q.set()
+worker.call("compute", data, done=lambda result: api.send_int(obj_ptr, result))
 ```
 
 ## Performance Considerations

@@ -79,3 +79,32 @@ def test_linklist_wrap():
 
 def test_linklist_rejects_str():
     assert raises(TypeError, api.Linklist().append, "x")
+
+
+def test_linklist_convert():
+    ll = api.Linklist()
+    ll.extend([16, 32])
+    ll.extend((48,))
+    assert ll.to_list() == [16, 32, 48]
+    assert raises(TypeError, ll.extend, [64, "x"])
+    assert len(ll) == 3
+
+
+def test_linklist_to_wrapped_items():
+    boxes = PATCHER.get_boxes().to_list(api.Box)
+    assert len(boxes) == PATCHER.count()
+    assert boxes[0].pointer() == PATCHER.get_firstobject().pointer()
+    assert all([b.classname() != "" for b in boxes])
+    cords = PATCHER.get_lines().to_list(api.Patchline)
+    assert all([not c.get_box1().is_null() for c in cords])
+    ll = api.Linklist()
+    ll.extend(boxes[:2])
+    assert ll.to_list() == [boxes[0].pointer(), boxes[1].pointer()]
+
+
+def test_linklist_wrap_own_pointer():
+    ll = api.Linklist()
+    ll.append(16)
+    ll.wrap(ll.pointer())
+    assert ll.to_list() == [16]
+    assert raises(TypeError, ll.wrap, 16, 1)

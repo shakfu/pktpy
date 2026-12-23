@@ -122,10 +122,13 @@ def test_atom_module_functions():
 
 
 def test_atom_int_and_float_builtins():
-    """pocketpy's int() and float() take only builtin types; use getlong, getfloat"""
-    a = api.Atom(42)
-    assert raises(TypeError, int, a)
-    assert raises(TypeError, float, a)
+    """int(atom) is int(atom.value), and likewise for float"""
+    assert int(api.Atom(42)) == 42 and int(api.Atom(3.7)) == 3
+    assert float(api.Atom(2)) == 2.0 and float(api.Atom(2.5)) == 2.5
+    assert int(api.Atom("12")) == 12 and float(api.Atom("1.5")) == 1.5
+    assert raises(ValueError, int, api.Atom("abc"))
+    assert raises(ValueError, float, api.Atom("abc"))
+    assert api.Atom("abc").getlong() == 0
 
 
 def test_atom_str_conversion():

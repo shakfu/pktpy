@@ -54,7 +54,9 @@
 #include "api/api_external.h"
 #include "api/api_qelem.h"
 #include "api/api_systhread.h"
+#include "api/api_worker.h"
 #include "api/api_preset.h"
+#include "api/api_schedule.h"
 #include "api/api_time.h"
 #include "api/api_message.h"
 
@@ -168,7 +170,7 @@ py_Type g_database_type = -1;
 py_Type g_dbresult_type = -1;
 py_Type g_pyexternal_type = -1;
 py_Type g_qelem_type = -1;
-py_Type g_systhread_type = -1;
+py_Type g_worker_type = -1;
 py_Type g_sysmutex_type = -1;
 py_Type g_itm_type = -1;
 
@@ -577,13 +579,16 @@ static bool api_object_notify(int argc, py_Ref argv) {
 // Defer functions (module-level)
 
 // The call is kept in api._deferred until it runs (deferred.c): the GC sees
-// it there, and Max's defer carries only its id. defer passes the owner as the
+// it there, and Max's defer carries only its id and VM. defer passes the owner as the
 // method's first argument; the bridge does not use it.
 static void defer_callback_bridge(t_object* owner, t_symbol* s, short argc, t_atom* argv) {
+    int vm = (int)atom_getlong(argv + 1);
+    int prev = api_vm_enter(vm);
     py_GlobalRef mod = py_getmodule("api");
-    if (mod != NULL && argc == 1) {
+    if (mod != NULL) {
         pktpy_deferred_run(mod, atom_getlong(argv));
     }
+    api_vm_leave(vm, prev);
 }
 
 // api.defer(owner_ptr, callback, *args) and api.defer_low(...): callback(*args)
@@ -604,12 +609,13 @@ static bool api_defer_impl(int argc, py_Ref argv, bool low) {
     if (id < 0) {
         return RuntimeError("defer: could not store the callback");
     }
-    t_atom a;
-    atom_setlong(&a, (t_atom_long)id);
+    t_atom av[2];
+    atom_setlong(av, (t_atom_long)id);
+    atom_setlong(av + 1, py_currentvm());
     if (low) {
-        defer_low((void*)owner_ptr, (method)defer_callback_bridge, NULL, 1, &a);
+        defer_low((void*)owner_ptr, (method)defer_callback_bridge, NULL, 2, av);
     } else {
-        defer((void*)owner_ptr, (method)defer_callback_bridge, NULL, 1, &a);
+        defer((void*)owner_ptr, (method)defer_callback_bridge, NULL, 2, av);
     }
     py_newnone(py_retval());
     return true;
@@ -705,12 +711,24 @@ static bool api_exit(int argc, py_Ref argv)
 // ----------------------------------------------------------------------------
 // initialize
 
-// class_name: the external's Max class.
+// Add `api` to the current VM. class_name: the external's Max class. Main
+// thread only. False if a type number differs from the first VM's: the g_*_type
+// variables serve every VM, so run this before any script defines a class.
 bool api_module_initialize(const char* class_name) {
     py_GlobalRef mod = py_newmodule("api");
+    py_Type first_type = g_symbol_type;
+    py_Type last_type = g_itm_type;
 
-    g_owner_class = gensym(class_name);
-    systhread_mutex_new(&g_buffers_mutex, SYSTHREAD_MUTEX_RECURSIVE);
+    if (!g_vm_mutex) {
+        g_owner_class = gensym(class_name);
+        systhread_mutex_new(&g_vm_mutex, SYSTHREAD_MUTEX_RECURSIVE);
+        systhread_mutex_new(&g_callback_mutex, 0);
+        systhread_mutex_new(&g_buffers_mutex, SYSTHREAD_MUTEX_RECURSIVE);
+        systhread_mutex_new(&g_schedule_mutex, 0);
+        systhread_mutex_new(&g_worker_mutex, 0);
+        api_vm_reserve(VM_SCHEDULER);
+        g_schedule_clock = clock_new(NULL, (method)schedule_tick);
+    }
 
     py_bindfunc(py_getmodule("builtins"), "exit", api_exit);
 
@@ -726,6 +744,8 @@ bool api_module_initialize(const char* class_name) {
     py_bindmethod(g_symbol_type, "__repr__", Symbol__repr__);
     py_bindmethod(g_symbol_type, "__eq__", Symbol__eq__);
     py_bindproperty(g_symbol_type, "name", Symbol_get_name, NULL);
+    py_bindmethod(g_symbol_type, "wrap", Symbol_wrap);
+    py_bindmethod(g_symbol_type, "pointer", Symbol_pointer);
 
     // Now bind gensym after Symbol type is created
     py_bindfunc(mod, "gensym", api_gensym);
@@ -772,6 +792,8 @@ bool api_module_initialize(const char* class_name) {
 
     // Scheduling functions (module-level)
     py_bindfunc(mod, "defer", api_defer);
+    py_bindfunc(mod, "schedule", api_schedule);
+    py_bindfunc(mod, "unschedule", api_unschedule);
     py_bindfunc(mod, "defer_low", api_defer_low);
 
     // Clock type
@@ -809,10 +831,10 @@ bool api_module_initialize(const char* class_name) {
     py_bindmethod(g_inlet_type, "is_null", Inlet_is_null);
 
     // Inlet module-level functions
-    py_bindfunc(mod, "inlet_new", api_inlet_new);
+    py_bind(mod, "inlet_new(owner, message=None)", api_inlet_new);
     py_bindfunc(mod, "intin", api_intin);
     py_bindfunc(mod, "floatin", api_floatin);
-    py_bindfunc(mod, "proxy_new", api_proxy_new);
+    py_bind(mod, "proxy_new(owner, id=None, stuffloc=0)", api_proxy_new);
     py_bindfunc(mod, "proxy_getinlet", api_proxy_getinlet);
     py_bindfunc(mod, "inlet_count", api_inlet_count);
     py_bindfunc(mod, "inlet_nth", api_inlet_nth);
@@ -974,7 +996,7 @@ bool api_module_initialize(const char* class_name) {
     py_bindmethod(g_hashtab_type, "__contains__", Hashtab__contains__);
     py_bindmethod(g_hashtab_type, "__getitem__", Hashtab__getitem__);
     py_bindmethod(g_hashtab_type, "__setitem__", Hashtab__setitem__);
-    py_bindmethod(g_hashtab_type, "wrap", Hashtab_wrap);
+    py_bind(py_tpobject(g_hashtab_type), "wrap(self, pointer, owned=False)", Hashtab_wrap);
     py_bindmethod(g_hashtab_type, "is_null", Hashtab_is_null);
     py_bindmethod(g_hashtab_type, "store", Hashtab_store);
     py_bindmethod(g_hashtab_type, "lookup", Hashtab_lookup);
@@ -984,6 +1006,8 @@ bool api_module_initialize(const char* class_name) {
     py_bindmethod(g_hashtab_type, "has_key", Hashtab_has_key);
     py_bindmethod(g_hashtab_type, "getsize", Hashtab_getsize);
     py_bindmethod(g_hashtab_type, "pointer", Hashtab_pointer);
+    py_bindmethod(g_hashtab_type, "to_dict", Hashtab_to_dict);
+    py_bindmethod(g_hashtab_type, "update", Hashtab_update);
 
     // Linklist type
     g_linklist_type = py_newtype("Linklist", tp_object, mod, (py_Dtor)Linklist__del__);
@@ -992,7 +1016,7 @@ bool api_module_initialize(const char* class_name) {
     py_bindmethod(g_linklist_type, "__repr__", Linklist__repr__);
     py_bindmethod(g_linklist_type, "__len__", Linklist__len__);
     py_bindmethod(g_linklist_type, "__getitem__", Linklist__getitem__);
-    py_bindmethod(g_linklist_type, "wrap", Linklist_wrap);
+    py_bind(py_tpobject(g_linklist_type), "wrap(self, pointer, owned=False)", Linklist_wrap);
     py_bindmethod(g_linklist_type, "is_null", Linklist_is_null);
     py_bindmethod(g_linklist_type, "append", Linklist_append);
     py_bindmethod(g_linklist_type, "insertindex", Linklist_insertindex);
@@ -1006,6 +1030,8 @@ bool api_module_initialize(const char* class_name) {
     py_bindmethod(g_linklist_type, "shuffle", Linklist_shuffle);
     py_bindmethod(g_linklist_type, "swap", Linklist_swap);
     py_bindmethod(g_linklist_type, "pointer", Linklist_pointer);
+    py_bindmethod(g_linklist_type, "to_list", Linklist_to_list);
+    py_bindmethod(g_linklist_type, "extend", Linklist_extend);
 
     // Table type
     g_table_type = py_newtype("Table", tp_object, mod, (py_Dtor)Table__del__);
@@ -1145,16 +1171,13 @@ bool api_module_initialize(const char* class_name) {
     py_bindmethod(g_qelem_type, "pointer", Qelem_pointer);
     py_bindmethod(g_qelem_type, "front", Qelem_front);
 
-    // SysThread type - thread management
-    g_systhread_type = py_newtype("SysThread", tp_object, mod, (py_Dtor)SysThread__del__);
-    py_bindmethod(g_systhread_type, "__new__", SysThread__new__);
-    py_bindmethod(g_systhread_type, "__init__", SysThread__init__);
-    py_bindmethod(g_systhread_type, "__repr__", SysThread__repr__);
-    py_bindmethod(g_systhread_type, "start", SysThread_start);
-    py_bindmethod(g_systhread_type, "join", SysThread_join);
-    py_bindmethod(g_systhread_type, "is_running", SysThread_is_running);
-    py_bindmethod(g_systhread_type, "get_result", SysThread_get_result);
-    py_bindmethod(g_systhread_type, "sleep", SysThread_sleep);
+    // Worker type - background thread
+    g_worker_type = py_newtype("Worker", tp_object, mod, (py_Dtor)Worker__del__);
+    py_bindmethod(g_worker_type, "__new__", Worker__new__);
+    py_bindmethod(g_worker_type, "__init__", Worker__init__);
+    py_bindmethod(g_worker_type, "__repr__", Worker__repr__);
+    py_bind(py_tpobject(g_worker_type), "call(self, name, *args, done=None, error=None)", Worker_call);
+    py_bindmethod(g_worker_type, "pending", Worker_pending);
 
     // SysMutex type - mutex/lock management
     g_sysmutex_type = py_newtype("SysMutex", tp_object, mod, (py_Dtor)SysMutex__del__);
@@ -1179,8 +1202,7 @@ bool api_module_initialize(const char* class_name) {
     py_bindmethod(g_itm_type, "mstoticks", ITM_mstoticks);
     py_bindmethod(g_itm_type, "mstosamps", ITM_mstosamps);
     py_bindmethod(g_itm_type, "sampstoms", ITM_sampstoms);
-    py_bindmethod(g_itm_type, "bbutoticsk", ITM_bbutoticsk);
-    py_bindmethod(g_itm_type, "bbutoticks", ITM_bbutoticsk);
+    py_bindmethod(g_itm_type, "bbutoticks", ITM_bbutoticks);
     py_bindmethod(g_itm_type, "tickstobbu", ITM_tickstobbu);
     py_bindmethod(g_itm_type, "pause", ITM_pause);
     py_bindmethod(g_itm_type, "resume", ITM_resume);
@@ -1222,7 +1244,7 @@ bool api_module_initialize(const char* class_name) {
     // @external decorator (reserved for future use)
     py_bindfunc(mod, "external", external_decorator);
 
-    return true;
+    return first_type == -1 || (first_type == g_symbol_type && last_type == g_itm_type);
 }
 
 

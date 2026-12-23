@@ -60,6 +60,18 @@
 			<digest>Call a named method</digest>
 			<description>Calls the script method named by the message selector, with the arguments. A missing method is ignored.</description>
 		</method>
+		<method name="preset">
+			<arglist>
+			</arglist>
+			<digest>Save state in a preset object</digest>
+			<description>Sent by a connected preset object when it stores a slot. Calls the script's preset method, which saves state with api.preset_store().</description>
+		</method>
+		<method name="(pattr)">
+			<arglist>
+			</arglist>
+			<digest>Store the object's value with pattr</digest>
+			<description>A bound pattr, pattrstorage or autopattr object reads the value from the script's getvalue method and sets it with setvalue. The value is a number, a string or a list of them.</description>
+		</method>
 		<method name="reload">
 			<arglist>
 			</arglist>
@@ -82,6 +94,10 @@
 		</method>
 	</methodlist>
 	<attributelist>
+		<attribute name="thread" get="1" set="0" type="symbol" size="1">
+			<digest>Thread that runs the script</digest>
+			<description>main (default) or scheduler. Fixed when the object is created. With scheduler and Overdrive on, messages and api.Clock callbacks run the script at once on the scheduler thread, so a busy main thread does not delay them. These objects share one interpreter, separate from the main one. Patcher, box, file, database and inlet calls raise there; use api.defer.</description>
+		</attribute>
 	</attributelist>
 	<seealsolist>
 		<seealso name="pktpy" />

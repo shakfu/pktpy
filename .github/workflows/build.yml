@@ -44,7 +44,7 @@ jobs:
       - name: Build
         run: |
           cmake --build build --config Release --parallel
-          cmake --build build --config Release --parallel --target pktpy_code_tests pktpy_repl_test pktpy_convert_test pktpy_deferred_test pktpy_ext_call_test ${{ runner.os != 'Windows' && 'pktpy_api_test' || '' }}
+          cmake --build build --config Release --parallel --target pktpy_code_tests pktpy_repl_test pktpy_convert_test pktpy_preset_test pktpy_deferred_test pktpy_ext_call_test ${{ runner.os != 'Windows' && 'pktpy_api_test' || '' }}
 
       - name: Test
         working-directory: build

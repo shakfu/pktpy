@@ -66,16 +66,21 @@ static t_max_err buffers_notify(void* owner, t_symbol* s, t_symbol* msg, void* s
     return MAX_ERR_NONE;
 }
 
-// Free the refs `owner` owns; their Buffers then raise. Main thread only, as
-// for every change to the list.
+// Free the refs `owner` owns; their Buffers then raise. Call in the owner's VM,
+// so that its Buffers are not collected meanwhile.
 static void buffers_release(void* owner) {
-    BufferObject* next;
-    for (BufferObject* buf = g_buffers; buf; buf = next) {
-        next = buf->next;
-        if (buf->owner == owner) {
+    BufferObject* buf;
+    do {
+        systhread_mutex_lock(g_buffers_mutex);
+        buf = g_buffers;
+        while (buf && buf->owner != owner) {
+            buf = buf->next;
+        }
+        systhread_mutex_unlock(g_buffers_mutex);
+        if (buf) {
             buffer_unref(buf);
         }
-    }
+    } while (buf);
 }
 
 static bool Buffer__new__(int argc, py_Ref argv) {

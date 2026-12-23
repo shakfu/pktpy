@@ -17,7 +17,7 @@ def _source(filename):
 exec(_source("run_tests.py"))
 
 EXT_TEST_FILES = ["test_ext", "test_module", "test_buffer", "test_table",
-                  "test_outlet", "test_clock", "test_defer"]
+                  "test_outlet", "test_clock", "test_defer", "test_worker"]
 EXT_LOG = None
 
 
@@ -30,6 +30,8 @@ class ExtTests:
         self.outlets = 2
         self.received = []
         self.inlets_seen = []
+        self.to_store = []
+        self.preset_calls = []
         self.this = api.this().get_pointer()
 
     def this_in_call(self):
@@ -53,6 +55,21 @@ class ExtTests:
 
     def float(self, f):
         self.record("float", f)
+
+    def preset(self):
+        for message in self.to_store:
+            api.preset_store(self.this, *message)
+        for fn in self.preset_calls:
+            fn(self.this, 3)
+
+    def set(self, n):
+        self.record("set", n)
+
+    def in1(self, n):
+        self.record("in1", n)
+
+    def ft2(self, f):
+        self.record("ft2", f)
 
     def list(self, *items):
         self.record("list", *items)

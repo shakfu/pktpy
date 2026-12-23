@@ -77,6 +77,7 @@ static bool Patcher_is_null(int argc, py_Ref argv) {
 
 // Method: get_firstobject()
 static bool Patcher_get_firstobject(int argc, py_Ref argv) {
+    API_MAIN_THREAD_ONLY();
     PY_CHECK_ARGC(1);
     PatcherObject* self = py_touserdata(py_arg(0));
 
@@ -104,6 +105,7 @@ static bool Patcher_get_firstobject(int argc, py_Ref argv) {
 
 // Method: get_lastobject()
 static bool Patcher_get_lastobject(int argc, py_Ref argv) {
+    API_MAIN_THREAD_ONLY();
     PY_CHECK_ARGC(1);
     PatcherObject* self = py_touserdata(py_arg(0));
 
@@ -131,6 +133,7 @@ static bool Patcher_get_lastobject(int argc, py_Ref argv) {
 
 // Method: newobject(text) - Create new object from text
 static bool Patcher_newobject(int argc, py_Ref argv) {
+    API_MAIN_THREAD_ONLY();
     PY_CHECK_ARGC(2);
     PatcherObject* self = py_touserdata(py_arg(0));
     PY_CHECK_ARG_TYPE(1, tp_str);
@@ -159,6 +162,7 @@ static bool Patcher_newobject(int argc, py_Ref argv) {
 
 // Method: deleteobj(box) - Delete object from patcher
 static bool Patcher_deleteobj(int argc, py_Ref argv) {
+    API_MAIN_THREAD_ONLY();
     PY_CHECK_ARGC(2);
     PatcherObject* self = py_touserdata(py_arg(0));
 
@@ -184,6 +188,7 @@ static bool Patcher_deleteobj(int argc, py_Ref argv) {
 
 // Method: set_locked(locked)
 static bool Patcher_set_locked(int argc, py_Ref argv) {
+    API_MAIN_THREAD_ONLY();
     PY_CHECK_ARGC(2);
     PatcherObject* self = py_touserdata(py_arg(0));
     PY_CHECK_ARG_TYPE(1, tp_int);
@@ -205,6 +210,7 @@ static bool Patcher_set_locked(int argc, py_Ref argv) {
 
 // Method: get_title()
 static bool Patcher_get_title(int argc, py_Ref argv) {
+    API_MAIN_THREAD_ONLY();
     PY_CHECK_ARGC(1);
     PatcherObject* self = py_touserdata(py_arg(0));
 
@@ -225,6 +231,7 @@ static bool Patcher_get_title(int argc, py_Ref argv) {
 
 // Method: set_title(title)
 static bool Patcher_set_title(int argc, py_Ref argv) {
+    API_MAIN_THREAD_ONLY();
     PY_CHECK_ARGC(2);
     PatcherObject* self = py_touserdata(py_arg(0));
     PY_CHECK_ARG_TYPE(1, tp_str);
@@ -246,6 +253,7 @@ static bool Patcher_set_title(int argc, py_Ref argv) {
 
 // Method: get_rect() - Get patcher window rectangle
 static bool Patcher_get_rect(int argc, py_Ref argv) {
+    API_MAIN_THREAD_ONLY();
     PY_CHECK_ARGC(1);
     PatcherObject* self = py_touserdata(py_arg(0));
 
@@ -273,6 +281,7 @@ static bool Patcher_get_rect(int argc, py_Ref argv) {
 
 // Method: set_rect(x, y, width, height)
 static bool Patcher_set_rect(int argc, py_Ref argv) {
+    API_MAIN_THREAD_ONLY();
     if (argc != 5) {
         return TypeError("set_rect() takes 4 arguments (x, y, width, height)");
     }
@@ -306,6 +315,7 @@ static bool Patcher_set_rect(int argc, py_Ref argv) {
 
 // Method: get_parentpatcher()
 static bool Patcher_get_parentpatcher(int argc, py_Ref argv) {
+    API_MAIN_THREAD_ONLY();
     PY_CHECK_ARGC(1);
     PatcherObject* self = py_touserdata(py_arg(0));
 
@@ -333,6 +343,7 @@ static bool Patcher_get_parentpatcher(int argc, py_Ref argv) {
 
 // Method: get_toppatcher()
 static bool Patcher_get_toppatcher(int argc, py_Ref argv) {
+    API_MAIN_THREAD_ONLY();
     PY_CHECK_ARGC(1);
     PatcherObject* self = py_touserdata(py_arg(0));
 
@@ -360,6 +371,7 @@ static bool Patcher_get_toppatcher(int argc, py_Ref argv) {
 
 // Method: set_dirty(dirty)
 static bool Patcher_set_dirty(int argc, py_Ref argv) {
+    API_MAIN_THREAD_ONLY();
     PY_CHECK_ARGC(2);
     PatcherObject* self = py_touserdata(py_arg(0));
     PY_CHECK_ARG_TYPE(1, tp_int);
@@ -391,6 +403,7 @@ static bool Patcher_pointer(int argc, py_Ref argv) {
 
 // Method: count() - Count objects in patcher
 static bool Patcher_count(int argc, py_Ref argv) {
+    API_MAIN_THREAD_ONLY();
     PY_CHECK_ARGC(1);
     PatcherObject* self = py_touserdata(py_arg(0));
 
@@ -482,6 +495,7 @@ static bool patcher_cord(py_Ref argv, const char* message, bool* existed, bool* 
 
 // Method: connect(src, outlet, dst, inlet)
 static bool Patcher_connect(int argc, py_Ref argv) {
+    API_MAIN_THREAD_ONLY();
     PY_CHECK_ARGC(5);
     bool existed, exists;
     if (!patcher_cord(argv, "connect", &existed, &exists)) {
@@ -496,6 +510,7 @@ static bool Patcher_connect(int argc, py_Ref argv) {
 
 // Method: disconnect(src, outlet, dst, inlet): False if there was no such cord
 static bool Patcher_disconnect(int argc, py_Ref argv) {
+    API_MAIN_THREAD_ONLY();
     PY_CHECK_ARGC(5);
     bool existed, exists;
     if (!patcher_cord(argv, "disconnect", &existed, &exists)) {
@@ -510,6 +525,7 @@ static bool Patcher_disconnect(int argc, py_Ref argv) {
 
 // Method: find(varname): the Box with that scripting name, or None
 static bool Patcher_find(int argc, py_Ref argv) {
+    API_MAIN_THREAD_ONLY();
     PY_CHECK_ARGC(2);
     PatcherObject* self = py_touserdata(py_arg(0));
     PY_CHECK_ARG_TYPE(1, tp_str);
@@ -534,6 +550,7 @@ static bool Patcher_find(int argc, py_Ref argv) {
 
 // Method: get_firstline()
 static bool Patcher_get_firstline(int argc, py_Ref argv) {
+    API_MAIN_THREAD_ONLY();
     PY_CHECK_ARGC(1);
     PatcherObject* self = py_touserdata(py_arg(0));
 
@@ -556,6 +573,7 @@ static bool Patcher_get_firstline(int argc, py_Ref argv) {
 
 // Method: get_name()
 static bool Patcher_get_name(int argc, py_Ref argv) {
+    API_MAIN_THREAD_ONLY();
     PY_CHECK_ARGC(1);
     PatcherObject* self = py_touserdata(py_arg(0));
 
@@ -576,6 +594,7 @@ static bool Patcher_get_name(int argc, py_Ref argv) {
 
 // Method: get_filepath()
 static bool Patcher_get_filepath(int argc, py_Ref argv) {
+    API_MAIN_THREAD_ONLY();
     PY_CHECK_ARGC(1);
     PatcherObject* self = py_touserdata(py_arg(0));
 
@@ -596,6 +615,7 @@ static bool Patcher_get_filepath(int argc, py_Ref argv) {
 
 // Method: get_filename()
 static bool Patcher_get_filename(int argc, py_Ref argv) {
+    API_MAIN_THREAD_ONLY();
     PY_CHECK_ARGC(1);
     PatcherObject* self = py_touserdata(py_arg(0));
 
@@ -617,6 +637,7 @@ static bool Patcher_get_filename(int argc, py_Ref argv) {
 // Method: get_boxes()
 // Returns a Linklist of all boxes in the patcher
 static bool Patcher_get_boxes(int argc, py_Ref argv) {
+    API_MAIN_THREAD_ONLY();
     PY_CHECK_ARGC(1);
     PatcherObject* self = py_touserdata(py_arg(0));
 
@@ -650,6 +671,7 @@ static bool Patcher_get_boxes(int argc, py_Ref argv) {
 // Method: get_lines()
 // Returns a Linklist of all patchlines in the patcher
 static bool Patcher_get_lines(int argc, py_Ref argv) {
+    API_MAIN_THREAD_ONLY();
     PY_CHECK_ARGC(1);
     PatcherObject* self = py_touserdata(py_arg(0));
 

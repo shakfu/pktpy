@@ -51,7 +51,6 @@ def test_itm_ms_and_samples():
 def test_itm_bbu():
     itm = api.ITM()
     ticks = itm.bbutoticks(2, 3, 120)
-    assert itm.bbutoticsk(2, 3, 120) == ticks
     bars, beats, units = itm.tickstobbu(ticks)
     assert (bars, beats) == (2, 3) and near(units, 120)
 

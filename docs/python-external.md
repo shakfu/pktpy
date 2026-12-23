@@ -17,7 +17,7 @@ The codebase already has extensive Python bindings for the Max C API in `source/
 - **Buffers** - MSP buffer access (api_buffer.h)
 - **Dictionaries, Hashtabs, Linklists** - Max data structures
 - **Database, File I/O** - External data access
-- **Threading** - SysThread and SysMutex wrappers
+- **Threading** - Background computation (api_worker.h)
 - **Message sending** - Can send messages between objects (api_message.h)
 
 ### Current Architecture
@@ -219,8 +219,7 @@ Generator produces C code with proper `ext_main()`, class registration, etc.
 
 ### Thread Safety
 - Max is not thread-safe
-- Python code runs in main thread
-- Already have SysThread wrappers if needed
+- Python code runs in the main thread, except with `@thread scheduler` and in `api.Worker`
 
 ### Error Handling
 - Python exceptions must be caught and converted to Max errors

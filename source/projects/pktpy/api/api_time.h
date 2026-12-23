@@ -192,7 +192,7 @@ static bool ITM_sampstoms(int argc, py_Ref argv) {
 }
 
 // Convert BBU (bars, beats, units) to ticks
-static bool ITM_bbutoticsk(int argc, py_Ref argv) {
+static bool ITM_bbutoticks(int argc, py_Ref argv) {
     PY_CHECK_ARGC(4);
     ITMObject* self = py_touserdata(py_arg(0));
 

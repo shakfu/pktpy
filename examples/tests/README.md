@@ -41,5 +41,4 @@ A test must yield before it checks anything that Max does later, such as a `Cloc
 
 - No `finally`, and no class definition inside a function.
 - A closure does not see names bound after its `def`.
-- `int(x)` and `float(x)` ignore `__int__` and `__float__`. Use `atom.getlong()` and `atom.getfloat()`.
 - `f(*items)` raises `RecursionError` above about 8000 items, and `f(**items)` above about 4000.

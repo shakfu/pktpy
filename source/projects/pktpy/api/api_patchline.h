@@ -80,6 +80,7 @@ static bool Patchline_is_null(int argc, py_Ref argv) {
 // Method: get_box1()
 // Returns the source box (where the patchline originates)
 static bool Patchline_get_box1(int argc, py_Ref argv) {
+    API_MAIN_THREAD_ONLY();
     PY_CHECK_ARGC(1);
     PatchlineObject* self = py_touserdata(py_arg(0));
 
@@ -109,6 +110,7 @@ static bool Patchline_get_box1(int argc, py_Ref argv) {
 // Method: get_box2()
 // Returns the destination box (where the patchline connects to)
 static bool Patchline_get_box2(int argc, py_Ref argv) {
+    API_MAIN_THREAD_ONLY();
     PY_CHECK_ARGC(1);
     PatchlineObject* self = py_touserdata(py_arg(0));
 
@@ -138,6 +140,7 @@ static bool Patchline_get_box2(int argc, py_Ref argv) {
 // Method: get_outletnum()
 // Returns the outlet number of the source box
 static bool Patchline_get_outletnum(int argc, py_Ref argv) {
+    API_MAIN_THREAD_ONLY();
     PY_CHECK_ARGC(1);
     PatchlineObject* self = py_touserdata(py_arg(0));
 
@@ -153,6 +156,7 @@ static bool Patchline_get_outletnum(int argc, py_Ref argv) {
 // Method: get_inletnum()
 // Returns the inlet number of the destination box
 static bool Patchline_get_inletnum(int argc, py_Ref argv) {
+    API_MAIN_THREAD_ONLY();
     PY_CHECK_ARGC(1);
     PatchlineObject* self = py_touserdata(py_arg(0));
 
@@ -168,6 +172,7 @@ static bool Patchline_get_inletnum(int argc, py_Ref argv) {
 // Method: get_startpoint()
 // Returns [x, y] of the patchline start point
 static bool Patchline_get_startpoint(int argc, py_Ref argv) {
+    API_MAIN_THREAD_ONLY();
     PY_CHECK_ARGC(1);
     PatchlineObject* self = py_touserdata(py_arg(0));
 
@@ -194,6 +199,7 @@ static bool Patchline_get_startpoint(int argc, py_Ref argv) {
 // Method: get_endpoint()
 // Returns [x, y] of the patchline end point
 static bool Patchline_get_endpoint(int argc, py_Ref argv) {
+    API_MAIN_THREAD_ONLY();
     PY_CHECK_ARGC(1);
     PatchlineObject* self = py_touserdata(py_arg(0));
 
@@ -220,6 +226,7 @@ static bool Patchline_get_endpoint(int argc, py_Ref argv) {
 // Method: get_hidden()
 // Returns whether the patchline is hidden
 static bool Patchline_get_hidden(int argc, py_Ref argv) {
+    API_MAIN_THREAD_ONLY();
     PY_CHECK_ARGC(1);
     PatchlineObject* self = py_touserdata(py_arg(0));
 
@@ -235,6 +242,7 @@ static bool Patchline_get_hidden(int argc, py_Ref argv) {
 // Method: set_hidden(hidden)
 // Set whether the patchline is hidden
 static bool Patchline_set_hidden(int argc, py_Ref argv) {
+    API_MAIN_THREAD_ONLY();
     PY_CHECK_ARGC(2);
     PatchlineObject* self = py_touserdata(py_arg(0));
     PY_CHECK_ARG_TYPE(1, tp_bool);
@@ -257,6 +265,7 @@ static bool Patchline_set_hidden(int argc, py_Ref argv) {
 // Method: get_nextline()
 // Get the next patchline in the linked list
 static bool Patchline_get_nextline(int argc, py_Ref argv) {
+    API_MAIN_THREAD_ONLY();
     PY_CHECK_ARGC(1);
     PatchlineObject* self = py_touserdata(py_arg(0));
 

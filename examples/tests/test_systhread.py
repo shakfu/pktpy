@@ -1,15 +1,8 @@
 """
-Test api.SysThread and api.SysMutex. Threads cannot start: pocketpy runs only
-on Max's main thread.
+Test api.SysMutex
 """
 
 import api
-
-
-def test_systhread_start_raises():
-    t = api.SysThread(lambda: 0)
-    assert raises(RuntimeError, t.start)
-    assert not t.is_running()
 
 
 def test_sysmutex():
@@ -17,6 +10,7 @@ def test_sysmutex():
     assert m.pointer() != 0 and not m.is_locked()
     m.lock()
     assert m.is_locked()
+    assert raises(RuntimeError, m.lock)     # would freeze Max
     m.unlock()
     assert not m.is_locked()
 

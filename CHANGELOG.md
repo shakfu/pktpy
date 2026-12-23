@@ -14,15 +14,13 @@
 
 - `make test` also runs the pytest suite in `source/scripts/tests`, through `uv`.
 
-- `api.SysThread.start()` raises `RuntimeError`. pocketpy runs only on Max's main thread; schedule work with `api.Clock` or `api.Qelem`.
-
 - `exit()` raises `SystemExit` instead of quitting Max, in `pktpy` and `pktpy_ext`. pocketpy's builtin called C `exit()`.
 
 - `pktpy` posts its trace messages (conversion, import, exec, eval) only with `@debug 1`. The parameter and name posts at object creation are removed.
 
 - macOS externals export only `ext_main`. Before, `pktpy` and `pktpy_ext` exported pocketpy's symbols (821 and 908).
 
-- README: documents all four externals, `self.inlet`, `make test` and the CI package. It had the outlets reversed (the middle outlet is error, the right success), and its `eval 2 + 2` example ran only `2`; code is now quoted.
+- README: documents all four externals, `self.inlet`, `make test`, the CI package, and timing and threads. It had the outlets reversed (the middle outlet is error, the right success), and its `eval 2 + 2` example ran only `2`; code is now quoted.
 
 ### Added
 
@@ -56,6 +54,8 @@
 
 - `api.Patcher.connect(src, outlet, dst, inlet)`, `disconnect` and `find(varname)`; `api.Box.varname`; `api.External.get_box()`. Max reports success for every connection, ignores a bad inlet or outlet, and connects boxes of different patchers. `connect` checks these and raises.
 
+- `api.Hashtab.to_dict()` and `update(dict)`, `api.Linklist.to_list()` and `extend(items)`. Neither structure keeps types, so objects and Max's symbols come back as int pointers. `to_dict(cls)` and `to_list(cls)` wrap them, e.g. `patcher.get_boxes().to_list(api.Box)`. `api.Symbol` gains `wrap` and `pointer` for this. `wrap(pointer, owned=True)` frees a structure that Max returned for the caller to free.
+
 - `api.send(name, *args)` sends to every `[receive name]`, and to bound names such as `dsp`.
 
 - `api.ITM.tempo`, `api.clock_getftime()`, `sys_getsr()`, `sys_getblksize()` and `sys_getdspstate()` read the transport, scheduler and audio state. The tempo can be set.
@@ -66,19 +66,43 @@
 
 - `api.Outlet`: `list` accepts a list or tuple, and `anything` accepts plain arguments. Both took only an `AtomArray`.
 
-- `api.ITM.bbutoticks`, the correct spelling of `bbutoticsk`, which still works.
-
 - `source/scripts/update_pocketpy.py`: updates the vendored pocketpy to a release tag. Locally edited files are merged with `git merge-file`; any conflict aborts before a file is written. Replaces `source/scripts/update.sh`, which overwrote local edits.
+
+- `api.schedule(time, outlet, message, *args)` and `api.unschedule(outlet)` send messages at exact scheduler times. A C clock sends them, so with Overdrive on a busy main thread does not delay them; `api.Clock` callbacks wait for it. Times are absolute, because a delay would add the lateness of the code that computes it. `examples/pktpy_ext/sequencer.py` uses it.
+
+- `[preset]` support. `api.preset_store(owner, message, *args)` saves a message that recall sends back; it always raised before. `pktpy_ext` calls the script's `preset` method when a slot is stored, and `pktpy` runs its new `@onpreset` code. Outside a store, `preset_store`, `preset_int` and `preset_set` raise, because Max ignores them. They also raise for ints over 32 bits, which Max cuts, and for more than 29 arguments, which overrun a buffer in Max.
+
+- `pktpy_ext`: `[pattr]`, `[pattrstorage]` and `[autopattr]` store an object's value through the script's `getvalue` and `setvalue` methods. A script reports its own changes with `api.object_notify(ptr, "modified", 0)`. One value per object was chosen over named parameters, which would have to be added and removed as scripts reload.
+
+- `pktpy_ext @thread scheduler` runs a script on the thread that delivers the message, so with Overdrive on a busy main thread does not delay it. `api.Clock` callbacks run there too. These objects share a second interpreter, guarded by a mutex; one interpreter for both threads would let a slow main-thread script block the scheduler. Calls that Max allows only on the main thread raise there.
+
+- `api.Worker(source)` runs Python functions on a background thread and delivers results to a callback on the main thread: `worker.call("rms", samples, done=show)`. Arguments and results are copies, because each worker has its own interpreter. It adds what `pkpy.ComputeThread` lacks: queued calls, completion callbacks, console output, and safe release while a call runs.
 
 ### Removed
 
 - `api.Person` and `api.print_args`: demo and debug code.
 
+- `api.ITM.bbutoticsk`, a misspelling. Use `bbutoticks`.
+
+- `api.SysThread`. Its thread could not run the callback: pocketpy cannot run one interpreter on two threads. Use `api.Worker`.
+
 ### Fixed
+
+- `api.SysMutex.lock()` raises `RuntimeError` if the script already holds the mutex. Before, it waited for itself and froze Max.
+
+- pocketpy: `pickle.loads` of a list of more than about 16,000 items, or a dict of more than 8,000, wrote past the end of the value stack and crashed. `dumps` now stores containers in parts of 256 items, and `loads` raises `ValueError` if the stack is full. Local edit to the vendored `pickle.c`.
+
+- `pktpy_ext`: `reload` and `load` sent from the scheduler thread ran pocketpy there. They are now deferred to the main thread.
+
+- `pktpy` and `pktpy_ext` objects are registered in the `box` namespace at creation. `object_post` and `object_error` register an unregistered object as `nobox`, and `[preset]` silently drops the state of such objects.
+
+- `api.proxy_new`, `inlet_new`, `intin`, `floatin` and `api.Outlet(owner, type)` add inlets and outlets that the box shows and can connect. Before, the object gained them but the box did not: Max needs `dynlet_begin` and `dynlet_end` sent to the box around the change. New ones go on the right, where the SDK's `*_new` calls would renumber existing ones. `Inlet.delete()` frees proxies with `proxy_delete`, and proxies are freed with their object.
+
+- `pktpy_ext`: `load` and `reload` of a script with other `inlets` or `outlets` counts change the box, for the same reason. `api.intin` and `floatin` inlets call the script's `in<n>` and `ft<n>` methods.
 
 - Deleting a `pktpy` and creating another crashed Max. `pktpy_free` called `py_finalize`, but pocketpy's VM is process-wide and `py_initialize` aborts after a finalize. The VM now starts with the first instance and is finalized when Max quits.
 
-- `pktpy` and `pktpy_ext` crashed when called from the scheduler thread, e.g. from a `metro` with Overdrive on. pocketpy's VM pointer is thread-local and set only on the main thread. Such calls are now deferred to the main thread with `defer_low`, so their output comes later than the triggering event.
+- `pktpy` and `pktpy_ext` crashed when called from the scheduler thread, e.g. from a `metro` with Overdrive on. pocketpy's VM pointer is thread-local and set only on the main thread. Such calls are now deferred to the main thread with `defer_low`, except with `@thread scheduler`, so their output comes later than the triggering event.
 
 - `api.Clock` was unusable: `__init__` checked the wrong argument count, the callback was held as a pointer into the argument stack, and the destructor treated its userdata argument as a Python object. Callbacks now run on the main thread; with Overdrive, a tick sets a qelem and the callback runs at the next main-thread pass.
 
@@ -110,7 +134,7 @@
 
 - `print`, `api.post`, `api.error` and `External.post` passed their text to Max as a format string, so a `%` printed garbage or crashed.
 
-- `api`: calls that crashed. `AtomArray.to_list()` and `Object.getattr()` of a multi-value attribute overwrote the list they were filling. 21 error paths returned failure without raising, which crashed even inside `try`. `Atom(True)` read an instance as a type. `Qelem` and `SysThread` wrote to slots they had not allocated, and `Qelem` kept a pointer into the argument stack, so its callback never ran.
+- `api`: calls that crashed. `AtomArray.to_list()` and `Object.getattr()` of a multi-value attribute overwrote the list they were filling. 21 error paths returned failure without raising, which crashed even inside `try`. `Atom(True)` read an instance as a type. `Qelem` wrote to slots it had not allocated and kept a pointer into the argument stack, so its callback never ran.
 
 - `api`: ownership. `Patcher.get_boxes()` and `get_lines()` returned a `Linklist` that frees its items, so collecting it would delete the patch's boxes and cords; `Linklist` no longer frees items. Collecting an `Inlet` deleted the inlet. A failed `Dictionary.read()` left a freed pointer. A nested `Dictionary` or `AtomArray` now keeps its parent alive, and storing one that another dictionary owns stores a copy. `Table` fetches its storage on each access, since a resize moves it.
 
@@ -137,6 +161,10 @@
 - `api.Buffer.peek` and `poke` checked the frame index before locking, so a resize in between could put it out of bounds. They now check under the lock.
 
 - `f(*items)` with more than 64 arguments could crash Max. pocketpy 2.2.1 unpacked them into a 64-slot buffer without a bounds check. The vendored copy now unpacks onto the value stack, and raises `RecursionError` when that is full (about 8000 arguments). Edited: `ceval.c`, `vm.c`. Reported upstream as [pocketpy#597](https://github.com/pocketpy/pocketpy/issues/597).
+
+- `int(x)` and `float(x)` raised `TypeError` for an object with `__int__` or `__float__`, including `api.Atom`. The vendored pocketpy now calls them (`py_number.c`). `int(atom)` is `int(atom.value)`, so a symbol that is not a number raises; `atom.getlong()` still returns 0.
+
+- `api.Hashtab.wrap` and `api.Linklist.wrap` with the object's own pointer freed it and kept using it.
 
 - `str(api.Atom(42))` returned an empty string; every atom was read as a symbol.
 

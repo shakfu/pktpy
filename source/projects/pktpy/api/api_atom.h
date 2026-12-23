@@ -78,20 +78,27 @@ static bool Atom__str__(int argc, py_Ref argv) {
     return ok;
 }
 
+// int(atom) is int(atom.value), and likewise for float. So a symbol is parsed or
+// raises; atom.getlong() returns 0 for it.
+static bool atom_to_number(py_Ref self_ref, py_Type type) {
+    AtomObject* self = py_touserdata(self_ref);
+    if (!atom_to_py(&self->atom)) {
+        return TypeError("Atom has no value to convert");
+    }
+    py_push(py_retval());
+    bool ok = py_tpcall(type, 1, py_peek(-1));
+    py_pop();
+    return ok;
+}
+
 static bool Atom__int__(int argc, py_Ref argv) {
     PY_CHECK_ARGC(1);
-    AtomObject* self = py_touserdata(py_arg(0));
-    t_atom_long val = atom_getlong(&self->atom);
-    py_newint(py_retval(), val);
-    return true;
+    return atom_to_number(py_arg(0), tp_int);
 }
 
 static bool Atom__float__(int argc, py_Ref argv) {
     PY_CHECK_ARGC(1);
-    AtomObject* self = py_touserdata(py_arg(0));
-    t_atom_float val = atom_getfloat(&self->atom);
-    py_newfloat(py_retval(), val);
-    return true;
+    return atom_to_number(py_arg(0), tp_float);
 }
 
 static bool Atom_get_type(int argc, py_Ref argv) {

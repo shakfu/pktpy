@@ -292,7 +292,7 @@ static bool External_out(int argc, py_Ref argv) {
 
 // The object whose message is running Python; NULL outside one, as in a Clock
 // callback.
-static void* g_this = NULL;
+static API_THREAD_LOCAL void* g_this = NULL;
 
 // Set the current object and return the previous one. Restore it after the
 // call: output can re-enter Python through another object.

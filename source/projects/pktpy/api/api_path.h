@@ -60,6 +60,7 @@ static bool Path__repr__(int argc, py_Ref argv) {
 // api.path_getdefault() -> int
 // Get default search path ID
 static bool api_path_getdefault(int argc, py_Ref argv) {
+    API_MAIN_THREAD_ONLY();
     PY_CHECK_ARGC(0);
     short path_id = path_getdefault();
     py_newint(py_retval(), path_id);
@@ -69,6 +70,7 @@ static bool api_path_getdefault(int argc, py_Ref argv) {
 // api.path_setdefault(path_id, recursive=False)
 // Set default search path
 static bool api_path_setdefault(int argc, py_Ref argv) {
+    API_MAIN_THREAD_ONLY();
     if (argc < 1 || argc > 2) {
         return TypeError("path_setdefault() takes 1-2 arguments, got %d", argc);
     }
@@ -89,6 +91,7 @@ static bool api_path_setdefault(int argc, py_Ref argv) {
 // api.path_getapppath() -> int
 // Get Max application path ID
 static bool api_path_getapppath(int argc, py_Ref argv) {
+    API_MAIN_THREAD_ONLY();
     PY_CHECK_ARGC(0);
     short path_id = path_getapppath();
     py_newint(py_retval(), path_id);
@@ -98,6 +101,7 @@ static bool api_path_getapppath(int argc, py_Ref argv) {
 // api.locatefile_extended(filename, typelist=None) -> (path_id, filetype) or None
 // Locate a file in Max search path
 static bool api_locatefile_extended(int argc, py_Ref argv) {
+    API_MAIN_THREAD_ONLY();
     if (argc < 1 || argc > 2) {
         return TypeError("locatefile_extended() takes 1-2 arguments, got %d", argc);
     }
@@ -172,6 +176,7 @@ static bool api_locatefile_extended(int argc, py_Ref argv) {
 // api.path_toabsolutesystempath(path_id, filename) -> str
 // Convert path ID + filename to absolute system path
 static bool api_path_toabsolutesystempath(int argc, py_Ref argv) {
+    API_MAIN_THREAD_ONLY();
     PY_CHECK_ARGC(2);
     PY_CHECK_ARG_TYPE(0, tp_int);
     PY_CHECK_ARG_TYPE(1, tp_str);
@@ -193,6 +198,7 @@ static bool api_path_toabsolutesystempath(int argc, py_Ref argv) {
 // api.path_nameconform(src, style, type) -> str
 // Convert path string to specified style
 static bool api_path_nameconform(int argc, py_Ref argv) {
+    API_MAIN_THREAD_ONLY();
     PY_CHECK_ARGC(3);
     PY_CHECK_ARG_TYPE(0, tp_str);
     PY_CHECK_ARG_TYPE(1, tp_int);
@@ -216,6 +222,7 @@ static bool api_path_nameconform(int argc, py_Ref argv) {
 // api.path_opensysfile(filename, path_id, perm) -> filehandle (int)
 // Open a file for reading/writing
 static bool api_path_opensysfile(int argc, py_Ref argv) {
+    API_MAIN_THREAD_ONLY();
     PY_CHECK_ARGC(3);
     PY_CHECK_ARG_TYPE(0, tp_str);
     PY_CHECK_ARG_TYPE(1, tp_int);
@@ -239,6 +246,7 @@ static bool api_path_opensysfile(int argc, py_Ref argv) {
 // api.path_createsysfile(filename, path_id, filetype) -> filehandle (int)
 // Create a new file
 static bool api_path_createsysfile(int argc, py_Ref argv) {
+    API_MAIN_THREAD_ONLY();
     PY_CHECK_ARGC(3);
     PY_CHECK_ARG_TYPE(0, tp_str);
     PY_CHECK_ARG_TYPE(1, tp_int);
@@ -271,6 +279,7 @@ static bool api_path_createsysfile(int argc, py_Ref argv) {
 // api.path_closesysfile(filehandle)
 // Close an open file
 static bool api_path_closesysfile(int argc, py_Ref argv) {
+    API_MAIN_THREAD_ONLY();
     PY_CHECK_ARGC(1);
     PY_CHECK_ARG_TYPE(0, tp_int);
 
@@ -284,6 +293,7 @@ static bool api_path_closesysfile(int argc, py_Ref argv) {
 // api.sysfile_read(filehandle, count) -> bytes
 // Read bytes from file
 static bool api_sysfile_read(int argc, py_Ref argv) {
+    API_MAIN_THREAD_ONLY();
     PY_CHECK_ARGC(2);
     PY_CHECK_ARG_TYPE(0, tp_int);
     PY_CHECK_ARG_TYPE(1, tp_int);
@@ -315,6 +325,7 @@ static bool api_sysfile_read(int argc, py_Ref argv) {
 // api.sysfile_write(filehandle, data)
 // Write string/bytes to file
 static bool api_sysfile_write(int argc, py_Ref argv) {
+    API_MAIN_THREAD_ONLY();
     PY_CHECK_ARGC(2);
     PY_CHECK_ARG_TYPE(0, tp_int);
     PY_CHECK_ARG_TYPE(1, tp_str);
@@ -337,6 +348,7 @@ static bool api_sysfile_write(int argc, py_Ref argv) {
 // api.sysfile_geteof(filehandle) -> int
 // Get end-of-file position
 static bool api_sysfile_geteof(int argc, py_Ref argv) {
+    API_MAIN_THREAD_ONLY();
     PY_CHECK_ARGC(1);
     PY_CHECK_ARG_TYPE(0, tp_int);
 
@@ -355,6 +367,7 @@ static bool api_sysfile_geteof(int argc, py_Ref argv) {
 // api.sysfile_seteof(filehandle, pos)
 // Set end-of-file position
 static bool api_sysfile_seteof(int argc, py_Ref argv) {
+    API_MAIN_THREAD_ONLY();
     PY_CHECK_ARGC(2);
     PY_CHECK_ARG_TYPE(0, tp_int);
     PY_CHECK_ARG_TYPE(1, tp_int);
@@ -374,6 +387,7 @@ static bool api_sysfile_seteof(int argc, py_Ref argv) {
 // api.sysfile_getpos(filehandle) -> int
 // Get current file position
 static bool api_sysfile_getpos(int argc, py_Ref argv) {
+    API_MAIN_THREAD_ONLY();
     PY_CHECK_ARGC(1);
     PY_CHECK_ARG_TYPE(0, tp_int);
 
@@ -392,6 +406,7 @@ static bool api_sysfile_getpos(int argc, py_Ref argv) {
 // api.sysfile_setpos(filehandle, pos, mode)
 // Set file position
 static bool api_sysfile_setpos(int argc, py_Ref argv) {
+    API_MAIN_THREAD_ONLY();
     PY_CHECK_ARGC(3);
     PY_CHECK_ARG_TYPE(0, tp_int);
     PY_CHECK_ARG_TYPE(1, tp_int);
@@ -413,6 +428,7 @@ static bool api_sysfile_setpos(int argc, py_Ref argv) {
 // api.sysfile_readtextfile(filehandle, maxsize=65536) -> str
 // Read entire text file
 static bool api_sysfile_readtextfile(int argc, py_Ref argv) {
+    API_MAIN_THREAD_ONLY();
     if (argc < 1 || argc > 2) {
         return TypeError("sysfile_readtextfile() takes 1-2 arguments, got %d", argc);
     }
@@ -445,6 +461,7 @@ static bool api_sysfile_readtextfile(int argc, py_Ref argv) {
 // api.path_deletefile(filename, path_id)
 // Delete a file
 static bool api_path_deletefile(int argc, py_Ref argv) {
+    API_MAIN_THREAD_ONLY();
     PY_CHECK_ARGC(2);
     PY_CHECK_ARG_TYPE(0, tp_str);
     PY_CHECK_ARG_TYPE(1, tp_int);
@@ -468,6 +485,7 @@ static bool api_path_deletefile(int argc, py_Ref argv) {
 // Method: set_from_id(path_id)
 // Set path from a path ID
 static bool Path_set_from_id(int argc, py_Ref argv) {
+    API_MAIN_THREAD_ONLY();
     PY_CHECK_ARGC(2);
     PathObject* self = py_touserdata(py_arg(0));
     PY_CHECK_ARG_TYPE(1, tp_int);
@@ -503,6 +521,7 @@ static bool Path_get_id(int argc, py_Ref argv) {
 // Method: get_path() -> str
 // Get path string
 static bool Path_get_path(int argc, py_Ref argv) {
+    API_MAIN_THREAD_ONLY();
     PY_CHECK_ARGC(1);
     PathObject* self = py_touserdata(py_arg(0));
 

@@ -26,13 +26,14 @@ static bool Outlet__new__(int argc, py_Ref argv) {
     return true;
 }
 
-// Outlet() is null until wrap(). Outlet(owner_ptr, type) adds an outlet to the
-// owner; type "" makes an untyped one.
+// Outlet() is null until wrap(). Outlet(owner_ptr, type) adds an outlet on the
+// owner's right; type "" makes an untyped one.
 static bool Outlet__init__(int argc, py_Ref argv) {
     if (argc != 1 && argc != 3) {
         return TypeError("Outlet() takes 0 or 2 arguments (owner_ptr, type), got %d", argc - 1);
     }
     if (argc == 3) {
+        API_MAIN_THREAD_ONLY();
         PY_CHECK_ARG_TYPE(1, tp_int);   // owner pointer
         PY_CHECK_ARG_TYPE(2, tp_str);   // outlet type
         py_i64 owner_ptr = py_toint(py_arg(1));
@@ -41,7 +42,9 @@ static bool Outlet__init__(int argc, py_Ref argv) {
         }
         const char* type_str = py_tostr(py_arg(2));
         OutletObject* self = (OutletObject*)py_touserdata(py_arg(0));
-        self->outlet = outlet_new((void*)owner_ptr, type_str[0] ? type_str : NULL);
+        api_dynlet((void*)owner_ptr, "dynlet_begin");
+        self->outlet = outlet_append((t_object*)owner_ptr, type_str[0] ? gensym(type_str) : NULL, NULL);
+        api_dynlet((void*)owner_ptr, "dynlet_end");
         self->owns_outlet = true;
     }
 

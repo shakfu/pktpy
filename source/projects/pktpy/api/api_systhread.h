@@ -1,8 +1,6 @@
 // api_systhread.h
-// Systhread wrapper for pktpy API
-//
-// Thread management for Max/MSP
-// SysThread.start() raises: Python runs only on the main thread (see SysThread_start).
+// SysMutex: a Max mutex, for C code that takes one by pointer. Python data needs
+// none: interpreters share no objects. For background work see api_worker.h.
 
 #ifndef API_SYSTHREAD_H
 #define API_SYSTHREAD_H
@@ -11,145 +9,12 @@
 #include "ext_systhread.h"
 
 // ----------------------------------------------------------------------------
-// SysThread wrapper
-
-typedef struct {
-    t_systhread thread;   // slot 0: callback, slot 1: user data
-    bool is_running;
-    unsigned int result;
-} SysThreadObject;
-
-// ----------------------------------------------------------------------------
 // SysMutex wrapper
 
 typedef struct {
     t_systhread_mutex mutex;
     bool is_locked;
 } SysMutexObject;
-
-// ----------------------------------------------------------------------------
-// SysThread destructor
-
-static void SysThread__del__(void* self) {
-    SysThreadObject* obj = (SysThreadObject*)self;
-
-    // Wait for thread to finish if still running
-    if (obj->is_running && obj->thread) {
-        unsigned int ret;
-        systhread_join(obj->thread, &ret);
-    }
-}
-
-// ----------------------------------------------------------------------------
-// SysThread constructor
-
-static bool SysThread__new__(int argc, py_Ref argv) {
-    py_Type cls = py_totype(argv);
-    SysThreadObject* obj = py_newobject(py_retval(), cls, 2, sizeof(SysThreadObject));
-    obj->thread = NULL;
-    obj->is_running = false;
-    obj->result = 0;
-    return true;
-}
-
-static bool SysThread__init__(int argc, py_Ref argv) {
-    if (argc < 2) {
-        return TypeError("SysThread() requires at least 1 argument (callback), got %d", argc - 1);
-    }
-
-    // First argument is the callback function
-    py_Ref callback = py_arg(1);
-    if (!py_callable(callback)) {
-        return TypeError("SysThread(): callback must be callable");
-    }
-
-    py_setslot(py_arg(0), 0, callback);
-    if (argc >= 3) {
-        py_setslot(py_arg(0), 1, py_arg(2));  // optional user data
-    }
-
-    py_newnone(py_retval());
-    return true;
-}
-
-// ----------------------------------------------------------------------------
-// SysThread string representation
-
-static bool SysThread__repr__(int argc, py_Ref argv) {
-    PY_CHECK_ARGC(1);
-    SysThreadObject* self = py_touserdata(py_arg(0));
-
-    char buf[256];
-    snprintf(buf, sizeof(buf), "SysThread(running=%s, result=%u)",
-             self->is_running ? "True" : "False", self->result);
-
-    py_newstr(py_retval(), buf);
-    return true;
-}
-
-// ----------------------------------------------------------------------------
-// SysThread methods
-
-// Start the thread: refused. pocketpy's VM pointer is thread-local and set
-// only on Max's main thread, so Python cannot run on a new thread.
-static bool SysThread_start(int argc, py_Ref argv) {
-    PY_CHECK_ARGC(1);
-    return RuntimeError("SysThread.start: pocketpy runs only on Max's main thread; "
-                        "use api.Clock or api.Qelem to schedule work");
-}
-
-// Join the thread (wait for completion)
-static bool SysThread_join(int argc, py_Ref argv) {
-    PY_CHECK_ARGC(1);
-    SysThreadObject* self = py_touserdata(py_arg(0));
-
-    if (!self->is_running || self->thread == NULL) {
-        return ValueError("SysThread: thread is not running");
-    }
-
-    unsigned int ret;
-    t_max_err err = systhread_join(self->thread, &ret);
-
-    if (err != MAX_ERR_NONE) {
-        return ValueError("Failed to join thread");
-    }
-
-    self->result = ret;
-    self->is_running = false;
-
-    py_newint(py_retval(), ret);
-    return true;
-}
-
-// Check if thread is running
-static bool SysThread_is_running(int argc, py_Ref argv) {
-    PY_CHECK_ARGC(1);
-    SysThreadObject* self = py_touserdata(py_arg(0));
-
-    py_newbool(py_retval(), self->is_running);
-    return true;
-}
-
-// Get result
-static bool SysThread_get_result(int argc, py_Ref argv) {
-    PY_CHECK_ARGC(1);
-    SysThreadObject* self = py_touserdata(py_arg(0));
-
-    py_newint(py_retval(), self->result);
-    return true;
-}
-
-// Sleep
-static bool SysThread_sleep(int argc, py_Ref argv) {
-    PY_CHECK_ARGC(2);
-    PY_CHECK_ARG_TYPE(1, tp_int);
-
-    unsigned int milliseconds = (unsigned int)py_toint(py_arg(1));
-    systhread_sleep(milliseconds);
-
-    py_newnone(py_retval());
-    return true;
-}
 
 // ----------------------------------------------------------------------------
 // SysMutex destructor
@@ -222,6 +87,11 @@ static bool SysMutex_lock(int argc, py_Ref argv) {
 
     if (self->mutex == NULL) {
         return ValueError("SysMutex: mutex is NULL");
+    }
+
+    // Not recursive: waiting for our own lock would freeze Max.
+    if (self->is_locked) {
+        return RuntimeError("SysMutex: already locked by this script");
     }
 
     t_max_err err = systhread_mutex_lock(self->mutex);

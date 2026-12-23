@@ -74,6 +74,7 @@ static bool Database__repr__(int argc, py_Ref argv) {
 // Method: open(name, filepath=None)
 // Open or create a database
 static bool Database_open(int argc, py_Ref argv) {
+    API_MAIN_THREAD_ONLY();
     if (argc < 2 || argc > 3) {
         return TypeError("open() takes 1-2 arguments, got %d", argc - 1);
     }
@@ -110,6 +111,7 @@ static bool Database_open(int argc, py_Ref argv) {
 // Method: close()
 // Close the database
 static bool Database_close(int argc, py_Ref argv) {
+    API_MAIN_THREAD_ONLY();
     PY_CHECK_ARGC(1);
     DatabaseObject* self = py_touserdata(py_arg(0));
 
@@ -135,6 +137,7 @@ static bool Database_close(int argc, py_Ref argv) {
 // Method: query(sql) -> DBResult
 // Execute a SQL query
 static bool Database_query(int argc, py_Ref argv) {
+    API_MAIN_THREAD_ONLY();
     PY_CHECK_ARGC(2);
     DatabaseObject* self = py_touserdata(py_arg(0));
     PY_CHECK_ARG_TYPE(1, tp_str);
@@ -163,6 +166,7 @@ static bool Database_query(int argc, py_Ref argv) {
 // Method: transaction_start()
 // Begin a transaction
 static bool Database_transaction_start(int argc, py_Ref argv) {
+    API_MAIN_THREAD_ONLY();
     PY_CHECK_ARGC(1);
     DatabaseObject* self = py_touserdata(py_arg(0));
 
@@ -182,6 +186,7 @@ static bool Database_transaction_start(int argc, py_Ref argv) {
 // Method: transaction_end()
 // Commit a transaction
 static bool Database_transaction_end(int argc, py_Ref argv) {
+    API_MAIN_THREAD_ONLY();
     PY_CHECK_ARGC(1);
     DatabaseObject* self = py_touserdata(py_arg(0));
 
@@ -201,6 +206,7 @@ static bool Database_transaction_end(int argc, py_Ref argv) {
 // Method: transaction_flush()
 // Force flush all transactions
 static bool Database_transaction_flush(int argc, py_Ref argv) {
+    API_MAIN_THREAD_ONLY();
     PY_CHECK_ARGC(1);
     DatabaseObject* self = py_touserdata(py_arg(0));
 
@@ -220,6 +226,7 @@ static bool Database_transaction_flush(int argc, py_Ref argv) {
 // Method: get_last_insert_id() -> int
 // Get the ID of the last INSERT
 static bool Database_get_last_insert_id(int argc, py_Ref argv) {
+    API_MAIN_THREAD_ONLY();
     PY_CHECK_ARGC(1);
     DatabaseObject* self = py_touserdata(py_arg(0));
 
@@ -241,6 +248,7 @@ static bool Database_get_last_insert_id(int argc, py_Ref argv) {
 // Method: create_table(tablename)
 // Create a new table with primary key
 static bool Database_create_table(int argc, py_Ref argv) {
+    API_MAIN_THREAD_ONLY();
     PY_CHECK_ARGC(2);
     DatabaseObject* self = py_touserdata(py_arg(0));
     PY_CHECK_ARG_TYPE(1, tp_str);
@@ -263,6 +271,7 @@ static bool Database_create_table(int argc, py_Ref argv) {
 // Method: add_column(tablename, columnname, columntype, flags=None)
 // Add a column to existing table
 static bool Database_add_column(int argc, py_Ref argv) {
+    API_MAIN_THREAD_ONLY();
     if (argc < 4 || argc > 5) {
         return TypeError("add_column() takes 3-4 arguments, got %d", argc - 1);
     }

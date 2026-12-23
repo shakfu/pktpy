@@ -31,8 +31,12 @@ def test_gensym():
     assert s == api.Symbol("abc") and s == "abc"
 
 
-def test_preset_store_raises():
-    assert raises(RuntimeError, api.preset_store, "ssl")
+def test_preset_outside_store():
+    """Max would ignore these: only a preset handler can call them"""
+    ptr = ME.get_pointer()
+    assert raises(RuntimeError, api.preset_store, ptr, "x")
+    assert raises(RuntimeError, api.preset_int, ptr, 1)
+    assert raises(RuntimeError, api.preset_set, ptr, 1)
     assert api.preset_get_data_symbol() == "preset_data"
 
 

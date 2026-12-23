@@ -9,6 +9,7 @@
 #include "pktpy_api.h"
 
 #include <stdarg.h>
+#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -541,15 +542,41 @@ t_symbol* object_classname(void* x) { return gensym(x == (void*)3 ? "other" : "p
 t_max_err object_unregister(void* x) { return MAX_ERR_GENERIC; }
 
 // outlets, messages, inlets
-void* outlet_new(void* x, const char* s) { logf_("outlet_new %s", s ? s : "NULL"); return boxes; }
+void* object_method_imp(void* x, void* s, void* p1, void* p2, void* p3, void* p4, void* p5, void* p6, void* p7, void* p8) { logf_("%s", ((t_symbol*)s)->s_name); return NULL; }
+void* outlet_append(t_object* x, t_symbol* s, t_symbol* s2) { logf_("outlet_append %s", s ? s->s_name : "NULL"); return boxes; }
 void* outlet_bang(t_outlet* o) { logf_("bang"); return NULL; }
 void* outlet_int(t_outlet* o, t_atom_long n) { logf_("int %ld", (long)n); return NULL; }
 void* outlet_float(t_outlet* o, double f) { logf_("float %g", f); return NULL; }
 void* outlet_list(t_outlet* o, t_symbol* s, short ac, t_atom* av) { log_atoms("list", s, ac, av); return NULL; }
 void* outlet_anything(t_outlet* o, t_symbol* s, short ac, t_atom* av) { log_atoms("any", s, ac, av); return NULL; }
 void* typedmess(t_object* o, t_symbol* s, short ac, t_atom* av) { log_atoms("mess", s, ac, av); return NULL; }
-void* inlet_new(void* x, const char* s) { return boxes; }
+long inlet_count(t_object* x) { return 2; }
+void* inlet_append(t_object* x, void* who, t_symbol* in, t_symbol* out)
+{
+    logf_("inlet %s>%s", in ? in->s_name : "NULL", out ? out->s_name : "NULL");
+    return boxes;
+}
 void inlet_delete(void* x) { logf_("inlet_delete"); }
+void* proxy_append(t_object* x, long id, long* stuffloc) { logf_("proxy %ld", id); return map_new(K_DICT); }
+void proxy_delete(void* x) { logf_("proxy_delete"); object_free(x); }
+
+void preset_int(t_object* x, t_atom_long n) { logf_("preset_int %ld", (long)n); }
+void preset_set(t_object* x, t_atom_long n) { logf_("preset_set %ld", (long)n); }
+void preset_store(char* fmt, ...)
+{
+    va_list ap;
+    va_start(ap, fmt);
+    char text[1024] = "";
+    for (char* p = fmt; *p; p++) {
+        size_t n = strlen(text);
+        if (*p == 'f') snprintf(text + n, sizeof(text) - n, " %g", va_arg(ap, double));
+        else if (*p == 'l') snprintf(text + n, sizeof(text) - n, " %d", va_arg(ap, int));
+        else if (*p == 's') snprintf(text + n, sizeof(text) - n, " %s", va_arg(ap, t_symbol*)->s_name);
+        else snprintf(text + n, sizeof(text) - n, " %ld", (long)va_arg(ap, void*));
+    }
+    va_end(ap);
+    logf_("%s%s", fmt, text);
+}
 
 // qelem: one at a time
 static method qelem_fn;
@@ -559,9 +586,22 @@ void qelem_set(t_qelem* q) { logf_("qelem_set"); }
 void qelem_unset(t_qelem* q) {}
 void qelem_free(t_qelem* q) {}
 
+static short on_main = 1;
+short systhread_ismainthread(void) { return on_main; }
 t_max_err systhread_mutex_new(t_systhread_mutex* m, long flags) { *m = (t_systhread_mutex)boxes; return 0; }
 long systhread_mutex_lock(t_systhread_mutex m) { balance++; return 0; }
 long systhread_mutex_unlock(t_systhread_mutex m) { balance--; return 0; }
+// Threads run to their end at once.
+long systhread_create(method fn, void* arg, long stack, long priority, long flags, t_systhread* out)
+{
+    pthread_t thread;
+    if (pthread_create(&thread, NULL, (void* (*)(void*))fn, arg)) return 1;
+    pthread_join(thread, NULL);
+    logf_("thread");
+    return 0;
+}
+long systhread_detach(t_systhread thread) { return 0; }
+void systhread_exit(long status) {}
 t_max_err systhread_mutex_free(t_systhread_mutex m) { return 0; }
 
 // buffer~: 2 frames, 2 channels
@@ -620,7 +660,19 @@ void* itm_getglobal(void) { return boxes; }
 static double tempo = 120;
 double itm_gettempo(t_itm* x) { return tempo; }
 t_max_err object_attr_setfloat(void* x, t_symbol* s, t_atom_float v) { if (s != gensym("tempo")) abort(); tempo = v; return 0; }
-void clock_getftime(double* t) { *t = 12.5; }
+static double fake_now = 12.5;
+static double clock_at = -1;  // when the last clock set is due; -1: unset
+typedef struct { int kind; method fn; void* arg; } FClock;
+static FClock clocks[64];
+static int nclocks = 0;       // the last is clocks[nclocks - 1]
+static FClock* clock_due;     // the last clock set
+void clock_getftime(double* t) { *t = fake_now; }
+t_clock* clock_new(void* x, method fn) { clocks[nclocks] = (FClock){K_BOX, fn, x}; return (t_clock*)&clocks[nclocks++]; }
+void clock_fdelay(t_clock* c, double ms) { clock_at = fake_now + ms; clock_due = (FClock*)c; }
+void clock_unset(t_clock* c) { if (clock_due == (FClock*)c) clock_at = -1; }
+void freeobject(void* x) {}  // clocks: static storage
+long outlet_count(t_object* x) { return 2; }
+void* outlet_nth(t_object* x, long i) { return (char*)x + i; }
 float sys_getsr(void) { return 48000; }
 int sys_getblksize(void) { return 64; }
 int sys_getdspstate(void) { return 1; }
@@ -659,6 +711,21 @@ static bool fake_bind(int argc, py_Ref argv)  // name, bound or not
     py_newnone(py_retval());
     return true;
 }
+static bool fake_new_hashtab(int argc, py_Ref argv)  // as Max makes them: a number and other code's memory
+{
+    t_hashtab* h = hashtab_new(0);
+    hashtab_storelong(h, gensym("n"), 5);
+    hashtab_storeflags(h, gensym("mem"), (t_object*)sysmem_newptr(4), OBJ_FLAG_MEMORY);
+    py_newint(py_retval(), (py_i64)h);
+    return true;
+}
+static bool fake_new_linklist(int argc, py_Ref argv)
+{
+    t_linklist* l = linklist_new();
+    linklist_flags(l, OBJ_FLAG_DATA);
+    py_newint(py_retval(), (py_i64)l);
+    return true;
+}
 static bool fake_boxes_freed(int argc, py_Ref argv) { py_newint(py_retval(), boxes_freed); return true; }
 static bool fake_table(int argc, py_Ref argv)  // resize the table; 0 deletes it
 {
@@ -691,10 +758,42 @@ static bool fake_notify(int argc, py_Ref argv)  // (owner, message)
     py_newnone(py_retval());
     return true;
 }
+static bool fake_main(int argc, py_Ref argv)  // on the main thread or not
+{
+    on_main = py_tobool(py_arg(0));
+    py_newnone(py_retval());
+    return true;
+}
+static bool fake_tick(int argc, py_Ref argv)  // fire the last clock made, freed or not
+{
+    ((void (*)(void*))clocks[nclocks - 1].fn)(clocks[nclocks - 1].arg);
+    py_newnone(py_retval());
+    return true;
+}
+static bool fake_advance(int argc, py_Ref argv)  // to a time, firing the clock when due
+{
+    double end = py_tofloat(py_arg(0));
+    while (clock_at >= 0 && clock_at <= end) {
+        fake_now = clock_at;
+        clock_at = -1;
+        ((void (*)(void*))clock_due->fn)(clock_due->arg);
+    }
+    fake_now = end;
+    py_newbool(py_retval(), clock_at >= 0);
+    return true;
+}
+static bool fake_preset(int argc, py_Ref argv)  // storing or not
+{
+    api_set_preset_storing(py_tobool(py_arg(0)));
+    py_newnone(py_retval());
+    return true;
+}
 static bool fake_free_owner(int argc, py_Ref argv)
 {
     PY_CHECK_ARG_TYPE(0, tp_int);
     buffers_release((void*)py_toint(py_arg(0)));
+    inlets_release((void*)py_toint(py_arg(0)));
+    schedule_release((void*)py_toint(py_arg(0)));
     py_newnone(py_retval());
     return true;
 }
@@ -770,12 +869,11 @@ static const struct { const char* name; const char* code; } TESTS[] = {
  "assert raises(RuntimeError, api.parse, 'bad')\n"
  "assert raises(RuntimeError, api.AtomArray.from_parse, 'bad')\n"
  "assert raises(RuntimeError, api.object_unregister, 1)\n"
- "assert raises(RuntimeError, api.preset_store, 'ssl')\n"
  "assert raises(RuntimeError, api.Outlet().bang)\n"
  "assert api.parse('ok').to_list() == ['ok']\n"},
 {"outlet",
  "o = api.Outlet(1, '')\n"
- "assert fake.log() == 'outlet_new NULL;'\n"
+ "assert fake.log() == 'dynlet_begin;outlet_append NULL;dynlet_end;'\n"
  "o.bang()\n"
  "o.int(5)\n"
  "o.float(3)\n"
@@ -880,13 +978,13 @@ static const struct { const char* name; const char* code; } TESTS[] = {
  "fake.fire()\n"
  "assert 'ZeroDivisionError' in fake.log()\n"
  "assert raises(TypeError, api.Qelem, 3)\n"},
-{"systhread",
- "t = api.SysThread(raises, 5)\n"
- "gc.collect()\n"
- "assert not t.is_running()\n"
- "assert raises(RuntimeError, t.start)\n"
+{"sysmutex",
  "m = api.SysMutex()\n"
- "assert raises(RuntimeError, m.__init__)\n"},
+ "assert raises(RuntimeError, m.__init__)\n"
+ "m.lock()\n"
+ "assert raises(RuntimeError, m.lock) and m.is_locked()\n"
+ "m.unlock()\n"
+ "assert raises(ValueError, m.unlock)\n"},
 {"dictionary",
  "d = api.Dictionary()\n"
  "d['i'] = 1\n"
@@ -1084,9 +1182,101 @@ static const struct { const char* name; const char* code; } TESTS[] = {
  "at_depth(lambda: f(*mid))\n"
  "at_depth(lambda: C(*mid))\n"
  "at_depth(lambda: C(*some))\n"},
+{"int_and_float_methods",  // pocketpy 2.2.1 ignored __int__ and __float__
+ "A = api.Atom\n"
+ "assert int(A(42)) == 42 and int(A(3.7)) == 3 and int(A(-3.7)) == -3 and int(A('12')) == 12\n"
+ "assert type(int(A(3.7))) is int and type(float(A(2))) is float\n"
+ "assert float(A(2)) == 2.0 and float(A(0.5)) == 0.5 and float(A('1.5')) == 1.5\n"
+ "assert int(A(2 ** 40)) == 2 ** 40 and int(A(True)) == 1\n"
+ "assert raises(ValueError, int, A('abc')) and raises(ValueError, float, A('abc'))\n"
+ "class N:\n"
+ "    def __init__(self, v): self.v = v\n"
+ "    def __int__(self): return self.v\n"
+ "    def __float__(self): return self.v\n"
+ "class M(N): pass\n"
+ "assert int(M(7)) == 7 and float(M(0.5)) == 0.5\n"
+ "assert raises(TypeError, int, N('x')) and raises(TypeError, float, N(1))\n"
+ "class E:\n"
+ "    def __int__(self): raise KeyError('e')\n"
+ "assert raises(KeyError, int, E()) and raises(TypeError, float, E())\n"
+ "for bad in (None, [], object()):\n"
+ "    assert raises(TypeError, int, bad) and raises(TypeError, float, bad)\n"
+ "assert raises(TypeError, int, N(7), 10)\n"
+ "assert int('ff', 16) == 255 and int(2.9) == 2 and float('2') == 2.0 and int() == 0\n"},
 {"atom_str",
  "assert str(api.Atom(42)) == '42' and str(api.Atom(2.5)) == '2.5'\n"
  "assert str(api.Atom('a')) == 'a'\n"},
+{"hashtab_convert",
+ "v = {'i': 1, 'z': 0, 'f': 0.5, 's': 'text'}\n"
+ "h = api.Hashtab()\n"
+ "assert h.to_dict() == {}\n"
+ "h.update(v)\n"
+ "assert h.to_dict() == v and h.to_dict(None) == v\n"
+ "for bad in ({'i': 9, 'x': None}, {'i': 9, 'x': [1]}, {'i': 9, 1: 2}, [1]):\n"
+ "    assert raises(TypeError, h.update, bad)\n"
+ "assert h.to_dict() == v\n"
+ "o = api.Object()\n"
+ "o.wrap(fake.box())\n"
+ "h.clear()\n"
+ "h.update({'o': o, 'null': 0, 's': 'text'})\n"
+ "assert h.to_dict() == {'o': fake.box(), 'null': 0, 's': 'text'}\n"
+ "d = h.to_dict(api.Object)\n"
+ "assert type(d['o']) is api.Object and d['o'].pointer() == fake.box()\n"
+ "assert d['null'] is None and d['s'] == 'text'\n"
+ "assert raises(TypeError, h.to_dict, 1) and raises(AttributeError, h.to_dict, dict)\n"
+ "assert raises(TypeError, h.to_dict, api.Object, 1)\n"},
+{"wrap_owned",  // the runner checks that everything is freed once
+ "h = api.Hashtab()\n"
+ "h.wrap(fake.new_hashtab(), owned=True)\n"
+ "assert isinstance(h['mem'], int) and h.to_dict()['n'] == 5\n"
+ "h.wrap(h.pointer())\n"       // its own pointer: still owned, still valid
+ "assert h['n'] == 5\n"
+ "h.wrap(fake.new_hashtab(), True)\n"   // frees the first
+ "borrowed = api.Hashtab()\n"
+ "borrowed.wrap(h.pointer())\n"
+ "own = api.Hashtab()\n"
+ "own['f'] = 0.5\n"
+ "own.wrap(own.pointer())\n"
+ "assert own['f'] == 0.5\n"
+ "l = api.Linklist()\n"
+ "l.wrap(fake.new_linklist(), owned=True)\n"
+ "l.wrap(l.pointer(), owned=False)\n"
+ "l.append(16)\n"
+ "assert l.to_list() == [16]\n"
+ "l.wrap(fake.new_linklist(), owned=True)\n"
+ "assert raises(ValueError, l.wrap, 0) and raises(TypeError, l.wrap, 16, 1)\n"
+ "assert raises(TypeError, h.wrap, 'x') and raises(ValueError, h.wrap, 0)\n"},
+{"linklist_convert",
+ "p = api.Patcher()\n"
+ "p.wrap(1)\n"
+ "boxes = p.get_boxes()\n"
+ "ptrs = boxes.to_list()\n"
+ "assert ptrs == [boxes[0], boxes[1], boxes[2]]\n"
+ "wrapped = boxes.to_list(api.Box)\n"
+ "assert [type(b) for b in wrapped] == [api.Box] * 3 and [b.pointer() for b in wrapped] == ptrs\n"
+ "l = api.Linklist()\n"
+ "assert l.to_list() == []\n"
+ "o = api.Object()\n"
+ "o.wrap(ptrs[2])\n"
+ "l.extend([ptrs[0], wrapped[1]])\n"
+ "l.extend((o,))\n"
+ "assert l.to_list() == ptrs\n"
+ "assert raises(TypeError, l.extend, [ptrs[0], 'x']) and raises(TypeError, l.extend, 5)\n"
+ "assert len(l) == 3\n"
+ "class Bad:\n"
+ "    def wrap(self, ptr): raise KeyError('no')\n"
+ "assert raises(KeyError, l.to_list, Bad) and raises(AttributeError, l.to_list, int)\n"
+ "class Mine:\n"
+ "    def wrap(self, ptr):\n"
+ "        gc.collect()\n"      // the results so far must survive
+ "        self.ptr = [ptr]\n"
+ "assert [m.ptr[0] for m in l.to_list(Mine)] == ptrs\n"
+ "l.append(0)\n"
+ "assert l.to_list(api.Box)[3] is None\n"
+ "names = api.Linklist()\n"
+ "names.extend([api.Symbol('a').pointer(), api.Symbol('b').pointer()])\n"
+ "assert [s.name for s in names.to_list(api.Symbol)] == ['a', 'b']\n"
+ "assert raises(ValueError, api.Symbol().wrap, 0)\n"},
 {"hashtab_clear",
  "h = api.Hashtab()\n"
  "h['a'] = 1\n"
@@ -1259,10 +1449,200 @@ static const struct { const char* name; const char* code; } TESTS[] = {
  "i = api.inlet_new(1)\n"
  "del i\n"
  "gc.collect()\n"
- "assert fake.log() == ''\n"
+ "assert fake.log() == 'dynlet_begin;inlet NULL>NULL;dynlet_end;'\n"
  "i = api.inlet_new(1)\n"
  "i.delete()\n"
- "assert fake.log() == 'inlet_delete;'\n"},
+ "assert fake.log() == 'dynlet_begin;inlet NULL>NULL;dynlet_end;dynlet_begin;inlet_delete;dynlet_end;'\n"},
+{"clock_threads",
+ "from pkpy import currentvm\n"
+ "got = []\n"
+ "c = api.Clock(1, lambda: got.append(currentvm()))\n"
+ "fake.main(False)\n"
+ "fake.tick()\n"
+ "fake.main(True)\n"
+ "if currentvm() == 0:\n"                  // VM_MAIN: waits for the main thread
+ "    assert got == [] and fake.log() == 'qelem_set;'\n"
+ "    fake.fire()\n"
+ "assert got == [currentvm()]\n"
+ "del c\n"
+ "gc.collect()\n"
+ "fake.tick()\n"                           // both were on their way when it was freed
+ "fake.fire()\n"
+ "assert len(got) == 1\n"},
+{"off_main_thread",
+ "p = api.Patcher()\n"
+ "p.wrap(1)\n"
+ "b = api.Box()\n"
+ "fake.main(False)\n"
+ "for args in ((p.count,), (p.newobject, 'x'), (b.get_rect,), (api.proxy_new, 1), (api.inlet_new, 1),\n"
+ "             (api.Outlet, 1, ''), (api.locatefile_extended, 'x'), (api.Database().open, 'x')):\n"
+ "    assert raises(RuntimeError, *args)\n"
+ "assert api.gensym('a') == 'a' and not p.is_null()\n"
+ "fake.main(True)\n"
+ "assert fake.log() == ''\n"},
+{"worker",
+ "import pickle, pkpy\n"
+ "got = []\n"
+ "w = api.Worker('n = 0\\ndef f(xs, k=1):\\n  global n\\n  n += k\\n  return [sum(xs), n]')\n"
+ "assert w.pending() == 0 and repr(w) == 'Worker(vm=14, pending=0)'\n"
+ "w.call('f', [1, 2], done=got.append)\n"
+ "w.call('f', [0.5] * 40000, 4, done=got.append, error=print)\n"
+ "w.call('sorted', [3, 1])\n"
+ "assert w.pending() == 3 and got == []\n"
+ "fake.log()\n"
+ "fake.fire()\n"
+ "assert got == [[3, 1], [20000.0, 5]] and w.pending() == 0 and fake.log() == '', str(got) + fake.log()\n"
+ "fake.fire()\n"                             // set again while it ran
+ "xs = [1]\n"                                // copies
+ "w.call('list', xs, done=got.append)\n"
+ "xs.append(2)\n"
+ "fake.fire()\n"
+ "assert got[-1] == [1]\n"
+ "assert raises(ValueError, pkpy.ComputeThread, 14) and raises(ValueError, pkpy.ComputeThread, 15)\n"
+ "for args in ((), (1,)):\n"
+ "    assert raises(TypeError, api.Worker, *args) and raises(TypeError, w.call, *args)\n"
+ "assert raises(TypeError, lambda: w.call('f', done=3)) and raises(TypeError, w.call, 'f', w)\n"
+ "fake.main(False)\n"
+ "assert raises(RuntimeError, api.Worker, '')\n"
+ "fake.main(True)\n"
+ "assert w.pending() == 0\n"},
+{"worker_errors",
+ "got = []\n"
+ "w = api.Worker('def f(): return 1 // 0')\n"
+ "w.call('f', done=print, error=got.append)\n"
+ "w.call('nope', error=got.append)\n"
+ "w.call('lambda: print', error=got.append)\n"
+ "w.call('exit', 3, error=got.append)\n"
+ "w.call('len', 'ab', done=got.append)\n"
+ "fake.fire()\n"
+ "for i, s in enumerate(('ZeroDivisionError', 'NameError', 'picklable', 'SystemExit')):\n"
+ "    assert s in got[i] or s == 'picklable' and 'pickle' in got[i], got[i]\n"
+ "assert got[4:] == [2]\n"
+ "fake.log()\n"
+ "w.call('f')\n"
+ "fake.fire()\n"
+ "assert 'f() failed' in fake.log()\n"
+ "w.call('len', '', done=lambda n: 1 // n)\n"
+ "w.call('len', 'abc', done=got.append)\n"
+ "fake.fire()\n"
+ "assert 'ZeroDivisionError' in fake.log() and got[-1] == 3 and w.pending() == 0\n"
+ "bad = api.Worker('def f(:')\n"
+ "bad.call('len', '', done=print, error=got.append)\n"
+ "bad.call('len', '', done=print, error=got.append)\n"
+ "fake.fire()\n"
+ "assert 'SyntaxError' in got[-1] and got[-1] == got[-2]\n"},
+{"worker_lifetime",
+ "got = []\n"
+ "api.Worker('leak = 1').call('len', 'abcd', done=got.append)\n"
+ "gc.collect()\n"
+ "fake.fire()\n"
+ "assert got == [4]\n"
+ "gc.collect()\n"
+ "w = api.Worker('')\n"                      // the same VM, cleared
+ "assert 'vm=14' in repr(w)\n"
+ "w.call('leak', error=got.append)\n"
+ "fake.fire()\n"
+ "assert 'NameError' in got[-1]\n"
+ "def chain(n):\n"
+ "    got.append(n)\n"
+ "    if n < 3: w.call('int', n + 1, done=chain)\n"
+ "w.call('int', 0, done=chain)\n"
+ "for i in range(4): fake.fire()\n"
+ "assert got[-4:] == [0, 1, 2, 3] and w.pending() == 0\n"
+ "more = [api.Worker('') for i in range(13)]\n"
+ "assert raises(RuntimeError, api.Worker, '')\n"
+ "del more\n"
+ "gc.collect()\n"
+ "assert 'vm=13' in repr(api.Worker(''))\n"},
+{"pickle_long",
+ "import pickle\n"
+ "for n in (0, 1, 255, 256, 257, 40000):\n"
+ "    xs = [i for i in range(n)]\n"
+ "    d = {i: [i] for i in range(n)}\n"
+ "    assert pickle.loads(pickle.dumps(xs)) == xs and pickle.loads(pickle.dumps(d)) == d\n"
+ "    d = xs = None\n"
+ "a = []\n"
+ "for i in range(600): a.append(a)\n"
+ "b = pickle.loads(pickle.dumps(a))\n"
+ "assert len(b) == 600 and b[599] is b\n"
+ "b.clear()\n"
+ "a.clear()\n"
+ "assert raises(ValueError, pickle.loads, pickle.dumps(tuple(range(20000))))\n"},
+{"schedule",
+ "o = api.Outlet()\n"
+ "o.wrap(0x100)\n"
+ "p = api.Outlet()\n"
+ "p.wrap(0x101)\n"
+ "api.schedule(40, o, 'list', 1, 2.5)\n"
+ "api.schedule(20.5, o, 'int', 7)\n"
+ "api.schedule(20.5, p, 'float', 7)\n"
+ "api.schedule(30, p, api.Symbol('note'), 'a', 60)\n"
+ "api.schedule(5, o, 'bang')\n"            // past: at once
+ "api.schedule(41, o, 'list', [3, 4])\n"
+ "assert fake.log() == ''\n"
+ "assert fake.advance(20.0) and fake.log() == 'bang;'\n"
+ "assert fake.advance(20.6) and fake.log() == 'int 7;float 7;'\n"
+ "assert api.unschedule(p) == 1 and api.unschedule(p) == 0\n"
+ "assert fake.advance(40.5) and fake.log() == 'list - 1 2.5;'\n"
+ "fake.free_owner(0x100)\n"
+ "assert not fake.advance(100.0) and fake.log() == ''\n"
+ "for args in (('x', o, 'a'), (1, 2, 'a'), (1, o, 3), (1, o), (1, o, 'a', None)):\n"
+ "    assert raises(TypeError, api.schedule, *args)\n"
+ "for t in (float('nan'), float('inf')):\n"
+ "    assert raises(ValueError, api.schedule, t, o, 'a')\n"
+ "assert raises(RuntimeError, api.schedule, 1, api.Outlet(), 'a')\n"
+ "assert raises(RuntimeError, api.unschedule, api.Outlet()) and raises(TypeError, api.unschedule, 1)\n"
+ "assert not fake.advance(200.0)\n"
+ "fake.advance(12.5)\n"},
+{"preset",
+ "for args in ((api.preset_store, 1, 'x'), (api.preset_int, 1, 2), (api.preset_set, 1, 2)):\n"
+ "    assert raises(RuntimeError, *args)\n"
+ "assert fake.log() == ''\n"
+ "fake.preset(True)\n"
+ "api.preset_store(1, 'foo', 7, 1.5, 'a b', True)\n"
+ "assert fake.log() == 'osslfsl 1 pktpy foo 7 1.5 a b 1;'\n"
+ "api.preset_store(1, api.Symbol('bang'))\n"
+ "assert fake.log() == 'oss 1 pktpy bang;'\n"
+ "api.preset_store(1, 'list', list(range(29)))\n"
+ "assert fake.log() == 'oss' + 'l' * 29 + ' 1 pktpy list ' + ' '.join([str(i) for i in range(29)]) + ';'\n"
+ "api.preset_int(1, -2 ** 31)\n"
+ "api.preset_set(1, 5)\n"
+ "assert fake.log() == 'preset_int -2147483648;preset_set 5;'\n"
+ "assert raises(ValueError, api.preset_store, 1, 'list', list(range(30)))\n"
+ "for n in (2 ** 31, -2 ** 31 - 1):\n"
+ "    assert raises(ValueError, api.preset_store, 1, 'x', n) and raises(ValueError, api.preset_int, 1, n)\n"
+ "assert raises(ValueError, api.preset_store, 0, 'x') and raises(TypeError, api.preset_store, 1)\n"
+ "assert raises(TypeError, api.preset_store, 1, 2) and raises(TypeError, api.preset_store, 1, 'x', None)\n"
+ "assert raises(TypeError, api.preset_int, 1, 1.5)\n"
+ "fake.preset(False)\n"
+ "assert fake.log() == ''\n"},
+{"inlet_messages",
+ "def added(fn, *args):\n"
+ "    i = fn(*args)\n"
+ "    log = fake.log()\n"
+ "    assert log.startswith('dynlet_begin;') and log.endswith('dynlet_end;')\n"
+ "    return log.split(';')[1], i.get_num(), i.is_proxy()\n"
+ "assert added(api.inlet_new, 1) == ('inlet NULL>NULL', 2, False)\n"
+ "assert added(api.inlet_new, 1, 'foo') == ('inlet foo>foo', 2, False)\n"
+ "assert added(api.intin, 1, 9) == ('inlet int>in9', 9, False)\n"
+ "assert added(api.floatin, 1, 1) == ('inlet float>ft1', 1, False)\n"
+ "assert added(api.proxy_new, 1) == ('proxy 2', 2, True)\n"
+ "assert added(api.proxy_new, 1, 7, 0) == ('proxy 7', 7, True)\n"
+ "for fn in (api.inlet_new, api.proxy_new):\n"
+ "    assert raises(ValueError, fn, 0) and raises(TypeError, fn, 'x') and raises(TypeError, fn, 1, 1.5)\n"
+ "assert raises(ValueError, api.intin, 0, 1) and raises(ValueError, api.floatin, 1, 2 ** 32 + 1)\n"
+ "assert fake.log() == ''\n"
+ "fake.free_owner(1)\n"},
+{"inlet_owner_freed",
+ "a = api.proxy_new(1)\n"
+ "b = api.proxy_new(1)\n"
+ "c = api.proxy_new(2)\n"
+ "a.delete()\n"
+ "assert a.is_null() and raises(RuntimeError, a.delete)\n"
+ "assert 'proxy_delete;' in fake.log()\n"
+ "fake.free_owner(1)\n"
+ "assert raises(RuntimeError, b.delete) and fake.log() == ''\n"
+ "c.delete()\n"},
 };
 
 // Python objects live between tests: __main__'s names are dropped after each.
@@ -1292,13 +1672,17 @@ static bool cleanup(void)
     return run("gc.collect()") && ok;
 }
 
-int main(int argc, char** argv)  // api_test [test name]
+// Run the tests, or only one, in the current VM.
+static bool run_tests(const char* only)
 {
     int failures = 0;
     int count = 0;
-    py_initialize();
+    tempo = 120;
     py_callbacks()->print = print_to_console;
-    api_module_initialize("pktpy");
+    if (!api_module_initialize("pktpy")) {
+        fprintf(stderr, "type numbers differ between VMs\n");
+        return false;
+    }
     g_pktpy_outlet = fake_outlet;
 
     py_GlobalRef mod = py_newmodule("fake");
@@ -1307,6 +1691,8 @@ int main(int argc, char** argv)  // api_test [test name]
     py_bindfunc(mod, "box", fake_box);
     py_bindfunc(mod, "refuse_cords", fake_refuse_cords);
     py_bindfunc(mod, "bind", fake_bind);
+    py_bindfunc(mod, "new_hashtab", fake_new_hashtab);
+    py_bindfunc(mod, "new_linklist", fake_new_linklist);
     py_bindfunc(mod, "boxes_freed", fake_boxes_freed);
     py_bindfunc(mod, "table", fake_table);
     py_bindfunc(mod, "outlets", fake_outlets);
@@ -1314,10 +1700,14 @@ int main(int argc, char** argv)  // api_test [test name]
     py_bindfunc(mod, "set_this", fake_set_this);
     py_bindfunc(mod, "notify", fake_notify);
     py_bindfunc(mod, "free_owner", fake_free_owner);
-    if (!run(PRELUDE)) return 1;
+    py_bindfunc(mod, "preset", fake_preset);
+    py_bindfunc(mod, "tick", fake_tick);
+    py_bindfunc(mod, "main", fake_main);
+    py_bindfunc(mod, "advance", fake_advance);
+    if (!run(PRELUDE)) return false;
 
     for (size_t i = 0; i < sizeof(TESTS) / sizeof(TESTS[0]); i++) {
-        if (argc > 1 && strcmp(argv[1], TESTS[i].name) != 0) continue;
+        if (only && strcmp(only, TESTS[i].name) != 0) continue;
         count++;
         fake_log[0] = 0;
         bool ok = run(TESTS[i].code);
@@ -1332,6 +1722,15 @@ int main(int argc, char** argv)  // api_test [test name]
             failures++;
         }
     }
-    printf("%d of %d api tests failed\n", failures, count);
-    return failures != 0 || count == 0;
+    printf("VM %d: %d of %d api tests failed\n", py_currentvm(), failures, count);
+    return failures == 0 && count > 0;
+}
+
+int main(int argc, char** argv)  // api_test [test name]
+{
+    const char* only = argc > 1 ? argv[1] : NULL;
+    py_initialize();
+    bool ok = run_tests(only);
+    py_switchvm(VM_SCHEDULER);
+    return !run_tests(only) || !ok;
 }

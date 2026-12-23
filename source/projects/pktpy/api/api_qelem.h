@@ -13,6 +13,7 @@
 
 typedef struct {
     t_qelem* qelem;
+    Callback* callback;
     py_TValue self;     // the Python object; slot 0: callback, slot 1: user data
     bool has_user_data;
     bool is_set;
@@ -21,7 +22,7 @@ typedef struct {
 // ----------------------------------------------------------------------------
 // Callback function
 
-static void qelem_callback_wrapper(QelemObject* obj) {
+static void qelem_run(QelemObject* obj) {
     // Cleared first: the callback may set() the qelem again.
     obj->is_set = false;
 
@@ -38,12 +39,25 @@ static void qelem_callback_wrapper(QelemObject* obj) {
     }
 }
 
+static void qelem_callback_wrapper(Callback* cb) {
+    int vm = cb->vm;
+    int prev = api_vm_enter(vm);
+    if (cb->obj) {
+        qelem_run(cb->obj);
+    }
+    api_vm_leave(vm, prev);
+}
+
 // ----------------------------------------------------------------------------
 // Destructor
 
 static void Qelem__del__(void* self) {
     QelemObject* obj = (QelemObject*)self;
 
+    if (obj->callback) {
+        callback_retire(obj->callback);
+        obj->callback = NULL;
+    }
     if (obj->qelem) {
         qelem_unset(obj->qelem);
         qelem_free(obj->qelem);
@@ -58,6 +72,7 @@ static bool Qelem__new__(int argc, py_Ref argv) {
     py_Type cls = py_totype(argv);
     QelemObject* obj = py_newobject(py_retval(), cls, 2, sizeof(QelemObject));
     obj->qelem = NULL;
+    obj->callback = NULL;
     obj->has_user_data = false;
     obj->is_set = false;
     return true;
@@ -80,7 +95,10 @@ static bool Qelem__init__(int argc, py_Ref argv) {
     }
 
     // Create qelem
-    self->qelem = qelem_new(self, (method)qelem_callback_wrapper);
+    if (!self->callback && !(self->callback = callback_new(self))) {
+        return RuntimeError("out of memory");
+    }
+    self->qelem = qelem_new(self->callback, (method)qelem_callback_wrapper);
     if (self->qelem == NULL) {
         return ValueError("Failed to create qelem");
     }

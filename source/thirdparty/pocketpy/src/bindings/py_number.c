@@ -391,6 +391,19 @@ static bool float__abs__(int argc, py_Ref argv) {
     return true;
 }
 
+// Call `val.__int__()` or `val.__float__()`, which must return a `type`.
+static bool number_from_method(py_Ref val, const char* name, py_Type type) {
+    py_Ref method = py_tpfindname(val->type, py_name(name));
+    if(!method) {
+        return TypeError("%t() argument must be a string or a number, not '%t'", type, val->type);
+    }
+    if(!py_call(method, 1, val)) return false;
+    if(py_retval()->type != type) {
+        return TypeError("%s returned non-%t (type %t)", name, type, py_retval()->type);
+    }
+    return true;
+}
+
 static bool int__new__(int argc, py_Ref argv) {
     if(argc == 1 + 0) {
         // int() == 0
@@ -416,7 +429,7 @@ static bool int__new__(int argc, py_Ref argv) {
                 return true;
             }
             case tp_str: break;  // leave to the next block
-            default: return TypeError("int() argument must be a string, number or boolean");
+            default: return number_from_method(&argv[1], "__int__", tp_int);
         }
     }
     // 2+ args -> error
@@ -492,7 +505,7 @@ static bool float__new__(int argc, py_Ref argv) {
             py_newfloat(py_retval(), float_out);
             return true;
         }
-        default: return TypeError("float() argument must be a string or a real number");
+        default: return number_from_method(&argv[1], "__float__", tp_float);
     }
 }
 
