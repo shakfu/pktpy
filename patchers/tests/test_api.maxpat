@@ -165,7 +165,7 @@
 						480,
 						22
 					],
-					"text": "exec \"run_tests('test_module', 'test_external', 'test_object', 'test_object_registration', 'test_message', 'test_code_message', 'test_call', 'test_inlet', 'test_preset', 'test_pattr', 'test_outlet', 'test_patcher_manipulation')\"",
+					"text": "exec \"run_tests('test_module', 'test_external', 'test_object', 'test_object_registration', 'test_message', 'test_code_message', 'test_call', 'test_api_demo', 'test_inlet', 'test_preset', 'test_pattr', 'test_outlet', 'test_patcher_manipulation')\"",
 					"outlettype": [
 						""
 					]

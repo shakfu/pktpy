@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-25
+
 ### Changed
 
 - Updated vendored pocketpy from 2.2.0 to [2.2.1](https://github.com/pocketpy/pocketpy/releases/tag/v2.2.1). Local edits to `.github/workflows` are kept.
@@ -91,6 +93,8 @@
 - `pktpy`: `eval` and `exec` are optional, as in `py`. `2 + 2` outputs 4 and `x = 1` runs as a statement. The code is compiled first to choose between the two, so nothing runs twice. Misspelled messages now give a Python error instead of "doesn't understand".
 
 - `pktpy @call <function>` calls a Python function with the numbers it receives, one argument per number, and outputs the result: `[pktpy @call snap]`. The function is called directly, because generated code would be compiled again for every number. One call takes at most 1024 numbers. See `patchers/pktpy/call.maxpat`, which uses `examples/pktpy/note_functions.py`, and the "call" tab in `pktpy.maxhelp`.
+
+- `patchers/pktpy/api.maxpat` and `examples/pktpy/api_demo.py` demonstrate the `api` module: console, `dict`, `buffer~`, `Clock`, `schedule`, `Worker`, patcher scripting, and audio and transport state.
 
 ### Removed
 

@@ -13,7 +13,7 @@ Four Max externals. All `pktpy` objects share one pocketpy interpreter and one `
 | `pktpy_code` | Code editor box that sends `exec` / `eval` to a `pktpy` |
 | `pktpy_repl` | Interactive Python console linked to a `pktpy` |
 
-The `api` module exposes the Max API to Python: posting, atoms, dictionaries, buffers, patchers, presets, `pattr` values, `Clock`, `schedule`, `Worker` and more. See `docs/api_reference.md`.
+The `api` module exposes the Max API to Python: posting, atoms, dictionaries, buffers, patchers, presets, `pattr` values, `Clock`, `schedule`, `Worker` and more. `patchers/pktpy/api.maxpat` demonstrates the main parts; `docs/api_reference.md` describes them all.
 
 ## Usage in Max
 
@@ -204,7 +204,8 @@ source/
 examples/
 ├── pktpy/                  # Example scripts for pktpy
 │   ├── hello.py            # Used by pktpy.maxhelp
-│   └── note_functions.py   # Functions for @call
+│   ├── note_functions.py   # Functions for @call
+│   └── api_demo.py         # Functions that use the api module
 ├── pktpy_ext/              # Example scripts for pktpy_ext
 │   ├── README.md           # Complete pktpy_ext documentation
 │   ├── simple.py           # Basic example
@@ -217,7 +218,7 @@ examples/
 └── tests/                  # Python tests that run in Max, for pktpy and pktpy_ext
 help/                       # .maxhelp files, one per external
 docs/refpages/pktpy/        # Reference pages (.maxref.xml), one per external
-patchers/pktpy/             # Patch for note_functions.py
+patchers/pktpy/             # Patches for note_functions.py and api_demo.py
 patchers/pktpy_ext/         # Patches for arpeggiator.py, euclidean.py and live_edit.py
 patchers/tests/             # Regression patches, and the api tests that run in Max
 ```
