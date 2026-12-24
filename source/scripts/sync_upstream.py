@@ -88,13 +88,13 @@ def run(mode: str, root: Path = ROOT, config: Path = CONFIG, out=print) -> int:
             changes = len(plan.copy) + len(plan.delete) + len(plan.conflicts)
             out(f"{e['dest']}: {e['commit'][:7]}..{head[:7]} in {e['repo']}, {changes} change(s)")
             for rel in sorted(set(plan.copy) - set(plan.patched)):
-                out(f"  copy      {rel}")
+                out(f"  copy      {rel.as_posix()}")
             for rel in plan.patched:
-                out(f"  merge     {rel}")
+                out(f"  merge     {rel.as_posix()}")
             for rel in plan.delete:
-                out(f"  delete    {rel}")
+                out(f"  delete    {rel.as_posix()}")
             for rel, why in plan.conflicts:
-                out(f"  CONFLICT  {rel}: {why}")
+                out(f"  CONFLICT  {rel.as_posix()}: {why}")
 
         if not plans:
             out("in step")
