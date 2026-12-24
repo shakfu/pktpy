@@ -87,8 +87,8 @@ int main(void)
     py_exec("print('host')", "<t>", EXEC_MODE, NULL);
     CHECK(printed > 0);
 
-    py_repl_sink small = {(long)sizeof(py_repl_sink) - 1, &c, capture_emit};
-    CHECK((long)(intptr_t)pktpy_repl_run(NULL, "1", &small) == PY_REPL_REFUSED);
+    py_repl_sink undersized = {(long)sizeof(py_repl_sink) - 1, &c, capture_emit};
+    CHECK((long)(intptr_t)pktpy_repl_run(NULL, "1", &undersized) == PY_REPL_REFUSED);
     CHECK((long)(intptr_t)pktpy_repl_run(NULL, NULL, NULL) == PY_REPL_REFUSED);
 
     // complete
