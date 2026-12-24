@@ -1561,7 +1561,7 @@ Each option uses a separate interpreter, except `api.schedule`. Interpreters sha
 
 ### @thread scheduler
 
-`[pktpy_ext script.py @thread scheduler]` runs the script on the thread that delivers the message. With Overdrive on, a `metro` or MIDI message runs the script at once, on the scheduler thread. `api.Clock` callbacks also run there. The default, `@thread main`, defers such messages to the main thread. With Overdrive off, the attribute does not improve timing.
+`[pktpy_ext script.py @thread scheduler]` runs the script on the thread that delivers the message. With Overdrive on, a `metro` or MIDI message runs the script at once, on the scheduler thread. `api.Clock` callbacks also run there. The default, `@thread main`, defers such messages to the main thread. With Overdrive off, the attribute does not improve timing. See `examples/pktpy_ext/arpeggiator.py`.
 
 - The attribute is fixed when the object is created.
 - All scheduler objects share one interpreter and its globals. `@thread main` objects use another.

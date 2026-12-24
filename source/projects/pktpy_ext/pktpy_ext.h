@@ -42,6 +42,11 @@ typedef struct t_pktpy_ext {
     t_fourcc script_filetype;                 // File type four char code
     t_fourcc script_outtype;                  // Output type four char code
 
+    // Reload when the script's file changes
+    long autowatch;                           // @autowatch
+    void* watcher;                            // filewatcher, or NULL
+    void* watch_qelem;                        // runs the reload
+
     // Text editor
     t_object* code_editor;                    // Code editor object
     char** code;                              // Handle to code buffer

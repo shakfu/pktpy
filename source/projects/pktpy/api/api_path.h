@@ -243,6 +243,16 @@ static bool api_path_opensysfile(int argc, py_Ref argv) {
     return true;
 }
 
+// Create a file, or empty an existing one: Max keeps its contents.
+static short path_create_empty(const char* filename, short path_id, t_fourcc filetype, t_filehandle* fh) {
+    short err = path_createsysfile(filename, path_id, filetype, fh);
+    if (err == 0 && sysfile_seteof(*fh, 0) != MAX_ERR_NONE) {
+        sysfile_close(*fh);
+        err = -1;
+    }
+    return err;
+}
+
 // api.path_createsysfile(filename, path_id, filetype) -> filehandle (int)
 // Create a file, or empty an existing one
 static bool api_path_createsysfile(int argc, py_Ref argv) {
@@ -266,15 +276,10 @@ static bool api_path_createsysfile(int argc, py_Ref argv) {
     }
 
     t_filehandle fh;
-    short result = path_createsysfile(filename, path_id, filetype, &fh);
+    short result = path_create_empty(filename, path_id, filetype, &fh);
 
     if (result != 0) {
         return RuntimeError("Failed to create file");
-    }
-    // An existing file keeps its contents.
-    if (sysfile_seteof(fh, 0) != MAX_ERR_NONE) {
-        sysfile_close(fh);
-        return RuntimeError("Failed to empty the existing file");
     }
 
     py_newint(py_retval(), (py_i64)fh);

@@ -8,6 +8,7 @@ Open a patch from `patchers/tests/`:
 
 - `test_api.maxpat`: the tests in `pktpy`. Click "run all" or one of the groups.
 - `test_api_ext.maxpat`: the tests in `pktpy_ext`. Click the button.
+- `test_timing.maxpat`: compares the timing of Max objects and Python. A measurement, not a test; see `docs/dev/timing.md`.
 
 The result box shows the totals. Failures are posted to the Max console.
 

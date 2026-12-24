@@ -72,6 +72,7 @@ class MyExternal:
 - `bang`, `int`, `float` and `list` call methods of the same name; any other message calls the method it names.
 - `self.inlet` is the inlet the message came in on (0 is the left).
 - `reload` runs the script again. Inlets and outlets are added or removed only as their counts change, so the others keep their patch cords.
+- `@autowatch 1` reloads the script whenever its file is saved, in any editor.
 - `load <script.py>` switches to another script.
 - A `preset` method saves the object's state when a connected `[preset]` stores, with `api.preset_store`.
 - `getvalue` and `setvalue` methods let `[pattr]`, `[pattrstorage]` and `[autopattr]` store the object's value.
@@ -83,6 +84,15 @@ See `examples/pktpy_ext/README.md`.
 ### `pktpy_code` and `pktpy_repl`
 
 `[pktpy_code]` is an editor box with Python highlighting; connect its outlet to a `pktpy`. Cmd-Return sends the block at the caret, Shift-Return the line. It is built without a language server (`PYC_LSP` OFF), since Python language servers complete against CPython, not pocketpy.
+
+To edit a `pktpy_ext` script in it, give both boxes the same file. No patch cord is needed:
+
+```
+[pktpy_ext my_script.py @autowatch 1]
+[pktpy_code @file my_script.py]
+```
+
+Right-click the editor and choose "Save to .py" to reload the script. A reload resets the script's state. Leave `@autowrite` off: it saves 400 ms after each edit, so it would load unfinished code. `patchers/pktpy_ext/live_edit.maxpat` is an example.
 
 `[pktpy_repl @pktpy <name>]` is a console that runs code through the `pktpy` with that `@name`; the first `pktpy` without `@name` is `__main__`.
 
@@ -104,6 +114,21 @@ worker.call("total", [1, 2, 3], done=lambda n: api.post(str(n)))
 ```
 
 Each has limits; see "Timed Output" and "Threads" in `docs/api_reference.md`.
+
+### Timing compared with Max objects
+
+The same rhythm, played by Max objects and by Python, with Overdrive, audio and Scheduler in Audio Interrupt on:
+
+| Version | Spacing error between hits (median / worst) | Delay from metro to hit (worst) |
+|-|-|-|
+| Max objects | 3.7 / 7.4 ms | 0.040 ms |
+| Python, `@thread scheduler` | 3.7 / 7.4 ms | 0.059 ms |
+| Python, `api.schedule` | 3.7 / 7.4 ms | not measured |
+| Python, default thread, while another script blocks the main thread | 14.0 / 47.4 ms | 42.3 ms |
+
+In this mode Max runs its scheduler once per audio buffer, which causes the 3.7 ms. With audio off and Overdrive on, the median spacing error of the first three is under 0.01 ms.
+
+Measured on one Apple M1 with Max 9.2.2. See [`docs/dev/timing.md`](docs/dev/timing.md) for the method, all results and limits. To repeat it, open `patchers/tests/test_timing.maxpat`.
 
 ## Building
 
@@ -167,10 +192,14 @@ examples/
 │   ├── simple.py           # Basic example
 │   ├── counter.py          # Counter with state
 │   ├── scale.py            # Multi-inlet example
-│   └── sequencer.py        # Step sequencer with api.schedule
+│   ├── sequencer.py        # Step sequencer with api.schedule
+│   ├── arpeggiator.py      # Arpeggiator for @thread scheduler
+│   ├── euclidean.py        # Euclidean rhythm for @thread scheduler
+│   └── live_edit.py        # Script to edit while it plays
 └── tests/                  # Python tests that run in Max, for pktpy and pktpy_ext
 help/                       # .maxhelp files, one per external
 docs/refpages/pktpy/        # Reference pages (.maxref.xml), one per external
+patchers/pktpy_ext/         # Patches for arpeggiator.py, euclidean.py and live_edit.py
 patchers/tests/             # Regression patches, and the api tests that run in Max
 ```
 

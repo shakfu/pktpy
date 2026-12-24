@@ -8,14 +8,17 @@ import time
 
 SCHEDULER_VM = 15
 THREAD_GOT = []
+THREAD_BOXES = []       # the box that client() connects its script to
 
 
-def client(attrs):
-    """A [pktpy_ext thread_client.py], its pointer, and THREAD_GOT emptied"""
-    box = make_box("pktpy_ext thread_client.py " + attrs)
+def client(attrs, script="thread_client.py"):
+    """A [pktpy_ext <script>], its pointer, and THREAD_GOT emptied"""
+    box = make_box(f"pktpy_ext {script} {attrs}")
     sink = make_box("prepend exec")
     to_text = make_box("tosymbol")
     fmt = make_box("sprintf symout THREAD_GOT.append('%s')")
+    THREAD_BOXES.clear()
+    THREAD_BOXES.append(to_text)
     PATCHER.connect(box, 0, to_text, 0)
     PATCHER.connect(to_text, 0, fmt, 0)
     PATCHER.connect(fmt, 0, sink, 0)
@@ -112,3 +115,58 @@ def test_thread_stress():
         PATCHER.deleteobj(b if n % 2 else a)
         yield 5
         api.send_int(metro.get_object().pointer(), 0)
+
+
+def test_thread_arpeggiator_example():
+    box, ptr = client("@thread scheduler", "arpeggiator.py")
+    api.send_bang(ptr)                          # nothing held
+    for pitch in (67, 60, 64):
+        api.send_list(ptr, [pitch, 100])
+    for _ in range(4):
+        api.send_bang(ptr)
+    api.send_list(ptr, [64, 0])
+    api.send_anything(ptr, "octaves", 2)
+    for _ in range(4):
+        api.send_bang(ptr)
+    api.send_anything(ptr, "clear")
+    api.send_bang(ptr)
+    yield lambda: len(THREAD_GOT) >= 8
+    yield 50
+    assert THREAD_GOT == ["60 100", "64 100", "67 100", "60 100",
+                          "67 100", "72 100", "79 100", "60 100"], str(THREAD_GOT)
+
+
+def test_thread_euclidean_example():
+    box, ptr = client("@thread scheduler", "euclidean.py")
+    step = make_box("t b b")                    # the step number, then the step
+    count = make_box("counter 0 99")
+    keep = make_box("int")
+    PATCHER.connect(step, 1, count, 0)
+    PATCHER.connect(count, 0, keep, 1)
+    PATCHER.connect(step, 0, box, 0)
+    PATCHER.disconnect(box, 0, THREAD_BOXES[0], 0)
+    PATCHER.connect(box, 0, keep, 0)
+    PATCHER.connect(keep, 0, THREAD_BOXES[0], 0)
+
+    def hits(n):
+        THREAD_GOT.clear()
+        api.send_anything(count.get_object().pointer(), "set", 0)
+        api.send_anything(ptr, "reset")
+        for _ in range(n):
+            api.send_bang(step.get_object().pointer())
+
+    hits(10)
+    yield 100
+    assert THREAD_GOT == ["0", "3", "6", "8"], str(THREAD_GOT)
+    api.send_anything(ptr, "pattern", 5, 8)
+    hits(8)
+    yield 100
+    assert THREAD_GOT == ["0", "2", "4", "5", "7"], str(THREAD_GOT)
+    api.send_anything(ptr, "pattern", 5, 8, 2)
+    hits(8)
+    yield 100
+    assert THREAD_GOT == ["0", "2", "3", "5", "6"], str(THREAD_GOT)
+    api.send_anything(ptr, "pattern", 0, 4)
+    hits(8)
+    yield 100
+    assert THREAD_GOT == []

@@ -15,6 +15,8 @@ static bool pktpy_ext_scheduler_vm_ready = false;
 // ext_main - external setup
 
 static t_max_err pktpy_ext_thread_set(t_pktpy_ext* x, t_object* attr, long argc, t_atom* argv);
+static t_max_err pktpy_ext_autowatch_set(t_pktpy_ext* x, t_object* attr, long argc, t_atom* argv);
+static void pktpy_ext_filechanged(t_pktpy_ext* x, char* filename, short path);
 
 static void pktpy_ext_assist(t_pktpy_ext* x, void* b, long m, long a, char* s)
 {
@@ -92,6 +94,11 @@ void ext_main(void* r)
     CLASS_ATTR_ENUM(c,         "thread", 0, "main scheduler");
     CLASS_ATTR_ACCESSORS(c,    "thread", NULL, pktpy_ext_thread_set);
 
+    CLASS_ATTR_LONG(c,         "autowatch", 0, t_pktpy_ext, autowatch);
+    CLASS_ATTR_STYLE_LABEL(c,  "autowatch", 0, "onoff", "reload when the script's file changes");
+    CLASS_ATTR_ACCESSORS(c,    "autowatch", NULL, pktpy_ext_autowatch_set);
+    class_addmethod(c, (method)pktpy_ext_filechanged, "filechanged", A_CANT, 0);
+
     class_register(CLASS_BOX, c);
     pktpy_ext_class = c;
 
@@ -158,6 +165,41 @@ static t_max_err pktpy_ext_thread_set(t_pktpy_ext* x, t_object* attr, long argc,
 }
 
 // ----------------------------------------------------------------------------
+// @autowatch - reload when the script's file changes
+
+// Watch the current script's file, or nothing if @autowatch is 0. Main thread only.
+static void pktpy_ext_watch(t_pktpy_ext* x)
+{
+    if (x->watcher) {
+        object_free(x->watcher);
+        x->watcher = NULL;
+    }
+    if (x->autowatch && x->script_pathname[0] != 0) {
+        x->watcher = filewatcher_new((t_object*)x, x->script_path, x->script_filename);
+        if (x->watcher) {
+            filewatcher_start(x->watcher);
+        }
+    }
+}
+
+static t_max_err pktpy_ext_autowatch_set(t_pktpy_ext* x, t_object* attr, long argc, t_atom* argv)
+{
+    x->autowatch = argc && atom_getlong(argv) != 0;
+    if (systhread_ismainthread()) {
+        pktpy_ext_watch(x);
+    } else {
+        defer_low(x, (method)pktpy_ext_watch, NULL, 0, NULL);
+    }
+    return MAX_ERR_NONE;
+}
+
+// The reload can replace the watcher, so it must not run inside its callback.
+static void pktpy_ext_filechanged(t_pktpy_ext* x, char* filename, short path)
+{
+    qelem_set(x->watch_qelem);
+}
+
+// ----------------------------------------------------------------------------
 // pktpy_ext_new - object instantiation
 
 void* pktpy_ext_new(t_symbol* s, long argc, t_atom* argv)
@@ -193,6 +235,8 @@ void* pktpy_ext_new(t_symbol* s, long argc, t_atom* argv)
         x->inlet_num = 0;
         x->inlet_current = 0;
         x->value_count = 0;
+
+        x->watch_qelem = qelem_new(x, (method)pktpy_ext_reload);
 
         // Initialize text editor
         x->code = sysmem_newhandle(0);
@@ -231,6 +275,7 @@ void* pktpy_ext_new(t_symbol* s, long argc, t_atom* argv)
             pktpy_ext_inject_outlets(x);
         }
         api_vm_leave(x->vm, prev_vm);
+        pktpy_ext_watch(x);
     }
 
     return (x);
@@ -267,6 +312,10 @@ static void pktpy_ext_detach_outlets(t_pktpy_ext* x)
 void pktpy_ext_free(t_pktpy_ext* x)
 {
     object_unregister(x);
+    if (x->watcher) {
+        object_free(x->watcher);
+    }
+    qelem_free(x->watch_qelem);
     int prev_vm = api_vm_enter(x->vm);
     pktpy_ext_detach_outlets(x);
     buffers_release(x);
@@ -462,12 +511,17 @@ static void pktpy_ext_resize_io(t_pktpy_ext* x, long old_inlets, long old_outlet
 // ----------------------------------------------------------------------------
 // pktpy_ext_swap_script - load a script, then resize inlets/outlets on success
 //
-// On failure the previous instance, inlets and outlets stay in place.
+// On failure the previous instance, file, inlets and outlets stay in place.
 
 static t_max_err pktpy_ext_swap_script(t_pktpy_ext* x, t_symbol* s)
 {
     long old_inlets = x->num_inlets;
     long old_outlets = x->num_outlets;
+    short old_path = x->script_path;
+    char old_filename[MAX_PATH_CHARS];
+    char old_pathname[MAX_PATH_CHARS];
+    strncpy_zero(old_filename, x->script_filename, MAX_PATH_CHARS);
+    strncpy_zero(old_pathname, x->script_pathname, MAX_PATH_CHARS);
 
     int prev_vm = api_vm_enter(x->vm);
     t_max_err err = pktpy_ext_load_script(x, s);
@@ -476,8 +530,16 @@ static t_max_err pktpy_ext_swap_script(t_pktpy_ext* x, t_symbol* s)
         pktpy_ext_detach_outlets(x);  // the replaced instance's
         pktpy_ext_resize_io(x, old_inlets, old_outlets);
         pktpy_ext_inject_outlets(x);
+    } else {
+        // The editor saves to this file.
+        x->script_path = old_path;
+        strncpy_zero(x->script_filename, old_filename, MAX_PATH_CHARS);
+        strncpy_zero(x->script_pathname, old_pathname, MAX_PATH_CHARS);
     }
     api_vm_leave(x->vm, prev_vm);
+    if (strcmp(x->script_pathname, old_pathname) != 0) {
+        pktpy_ext_watch(x);
+    }
     if (err == MAX_ERR_NONE) {
         object_notify(x, gensym("modified"), NULL);  // the new instance's value
     }
@@ -766,37 +828,47 @@ void pktpy_ext_dblclick(t_pktpy_ext* x)
     }
 }
 
-/**
- * @brief Editor close handler - preserves text and optionally reloads
- */
-void pktpy_ext_edclose(t_pktpy_ext* x, char** text, long size)
+// Keep the editor's text, write it to the script's file and reload the script.
+// If the file cannot be written, the script is not reloaded.
+static t_max_err pktpy_ext_save(t_pktpy_ext* x, const char* text, long size)
 {
-    // Free old code buffer
     if (x->code) {
         sysmem_freehandle(x->code);
     }
-
-    // Save new text
     x->code = sysmem_newhandleclear(size + 1);
-    sysmem_copyptr((char*)*text, *x->code, size);
+    sysmem_copyptr(text, *x->code, size);
     x->code_size = size + 1;
-    x->code_editor = NULL;
 
-    // Optionally reload on close
-    if (x->run_on_close && x->code_size > 2) {
-        // Write back to file
-        if (x->script_pathname[0] != 0) {
-            t_filehandle fh;
-            t_max_err err = path_createsysfile(x->script_filename, x->script_path,
-                                              'TEXT', &fh);
-            if (err == MAX_ERR_NONE) {
-                t_ptr_size write_size = (t_ptr_size)size;
-                sysfile_write(fh, &write_size, *x->code);
-                sysfile_close(fh);
-            }
+    if (x->script_pathname[0] == 0) {
+        return MAX_ERR_NONE;
+    }
+    t_filehandle fh;
+    t_max_err err = path_create_empty(x->script_filename, x->script_path, 'TEXT', &fh);
+    if (err == MAX_ERR_NONE) {
+        t_ptr_size written = (t_ptr_size)size;
+        err = sysfile_write(fh, &written, text);
+        sysfile_close(fh);
+        if (written != (t_ptr_size)size) {
+            err = MAX_ERR_GENERIC;
         }
-        // Reload the script
-        pktpy_ext_reload(x);
+    }
+    if (err != MAX_ERR_NONE) {
+        object_error((t_object*)x, "failed to save script: %s", x->script_filename);
+        return MAX_ERR_GENERIC;
+    }
+    pktpy_ext_watch(x);  // a new watcher ignores this change
+    pktpy_ext_reload(x);
+    return MAX_ERR_NONE;
+}
+
+/**
+ * @brief Editor close handler - saves and reloads the script
+ */
+void pktpy_ext_edclose(t_pktpy_ext* x, char** text, long size)
+{
+    x->code_editor = NULL;
+    if (x->run_on_close && size > 1) {
+        pktpy_ext_save(x, *text, size);
     }
 }
 
@@ -805,35 +877,7 @@ void pktpy_ext_edclose(t_pktpy_ext* x, char** text, long size)
  */
 t_max_err pktpy_ext_edsave(t_pktpy_ext* x, char** text, long size)
 {
-    if (x->run_on_save) {
-        object_post((t_object*)x, "run-on-save: reloading script");
-
-        // Save text to code buffer
-        if (x->code) {
-            sysmem_freehandle(x->code);
-        }
-        x->code = sysmem_newhandleclear(size + 1);
-        sysmem_copyptr((char*)*text, *x->code, size);
-        x->code_size = size + 1;
-
-        // Write back to file
-        if (x->script_pathname[0] != 0) {
-            t_filehandle fh;
-            t_max_err err = path_createsysfile(x->script_filename, x->script_path,
-                                              'TEXT', &fh);
-            if (err == MAX_ERR_NONE) {
-                t_ptr_size write_size = (t_ptr_size)size;
-                sysfile_write(fh, &write_size, *x->code);
-                sysfile_close(fh);
-                // Reload the script
-                pktpy_ext_reload(x);
-            } else {
-                object_error((t_object*)x, "failed to save script");
-                return MAX_ERR_GENERIC;
-            }
-        }
-    }
-    return MAX_ERR_NONE;
+    return x->run_on_save ? pktpy_ext_save(x, *text, size) : MAX_ERR_NONE;
 }
 
 /**

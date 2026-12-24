@@ -1,5 +1,5 @@
 """
-simple_decorated.py - Example using @external decorator with custom class name
+scale.py - Example using @external decorator with custom class name
 
 This demonstrates defining an external using the @api.external decorator.
 With the decorator, you can use ANY class name you want!

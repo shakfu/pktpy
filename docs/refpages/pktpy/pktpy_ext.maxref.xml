@@ -94,6 +94,10 @@
 		</method>
 	</methodlist>
 	<attributelist>
+		<attribute name="autowatch" get="1" set="1" type="int" size="1">
+			<digest>Reload when the file changes</digest>
+			<description>With 1, saving the script in any editor reloads it, as the reload message does. If the new version fails to load, the previous one keeps running. Default 0.</description>
+		</attribute>
 		<attribute name="thread" get="1" set="0" type="symbol" size="1">
 			<digest>Thread that runs the script</digest>
 			<description>main (default) or scheduler. Fixed when the object is created. With scheduler and Overdrive on, messages and api.Clock callbacks run the script at once on the scheduler thread, so a busy main thread does not delay them. These objects share one interpreter, separate from the main one. Patcher, box, file, database and inlet calls raise there; use api.defer.</description>

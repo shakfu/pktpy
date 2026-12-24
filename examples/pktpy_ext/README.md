@@ -238,23 +238,18 @@ class SimpleOscillator:
 
 This directory contains several example scripts demonstrating different features:
 
-### Modern Style (Using @api.external)
-
-| Script | Class Name | Description |
-|--------|------------|-------------|
-| `simple_decorated.py` | `ScaleValue` | Value scaling with custom class name |
-| `custom_counter.py` | `MyAwesomeCounter` | Counter demonstrating naming freedom |
-
-### Legacy Style (Named "External")
-
 | Script | Description |
 |--------|-------------|
-| `simple.py` | Basic structure with value storage and multiple message handlers |
-| `counter.py` | Counter that increments on bang with reset functionality |
-| `scale.py` | Math operations demonstrating multiple inlets |
+| `simple.py` | Basic structure: one class, two outlets, a method per message |
+| `scale.py` | Two inlets, told apart with `self.inlet` |
+| `custom_counter.py` | Counter in a class marked `@api.external` |
+| `counter.py` | The same without the decorator: the class is named `External` |
 | `sequencer.py` | Step sequencer; `api.schedule` sends the notes on time |
+| `arpeggiator.py` | Arpeggiator for held notes, for `@thread scheduler` |
+| `euclidean.py` | Euclidean rhythm, for `@thread scheduler` |
+| `live_edit.py` | Short melody to edit while it plays, with `@autowatch 1` |
 
-**Recommendation:** Start with `simple_decorated.py` or `custom_counter.py` to see the modern decorator-based approach.
+Start with `simple.py`. The "timing" and "euclidean" tabs of `pktpy_ext.maxhelp` play `sequencer.py`, `arpeggiator.py` and `euclidean.py`. `patchers/pktpy_ext/` has complete patches for the last three. `docs/dev/timing.md` compares their timing with a Max patch.
 
 ## Threads
 
@@ -311,6 +306,8 @@ Double-click any `pktpy_ext` object to open the built-in code editor:
 This provides immediate feedback for rapid prototyping!
 
 ### Hot Reload
+
+Create the object with `@autowatch 1` to reload whenever the file is saved, in any editor. If the new version fails to load, the previous one keeps running.
 
 Send the `reload` message to manually reload your script without closing the editor:
 

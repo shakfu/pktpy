@@ -80,6 +80,14 @@
 
 - `api.Database.query(sql, params)` puts the values of a list or tuple in place of each `?`, escaped: `db.query("SELECT * FROM notes WHERE title = ?", [title])`. Max's database API cannot bind values, so they are written into the SQL as literals.
 
+- `examples/pktpy_ext/arpeggiator.py`, for `@thread scheduler`, and a "timing" tab in `pktpy_ext.maxhelp` that plays it and `sequencer.py`.
+
+- `examples/pktpy_ext/euclidean.py`, and a "euclidean" tab that plays it next to the same rhythm made of Max objects. `docs/dev/timing.md` compares their timing, measured with `patchers/tests/test_timing.maxpat`.
+
+- `patchers/pktpy_ext/arpeggiator.maxpat`, playable from a keyboard and in time with Max's transport, and `euclidean.maxpat`, a drum pattern of three `euclidean.py` rhythms.
+
+- `pktpy_ext @autowatch 1` reloads the script when its file is saved, in `pktpy_code @file` or any other editor; see `patchers/pktpy_ext/live_edit.maxpat`. Sending code from `pktpy_code` through a patch cord was rejected: the running script could then differ from its file.
+
 ### Removed
 
 - `docs/`: 12 finished plans, designs and status notes. The pocketpy and Max C API rules worth keeping are in `docs/implementation_notes.md`.
@@ -91,6 +99,10 @@
 - `api.SysThread`. Its thread could not run the callback: pocketpy cannot run one interpreter on two threads. Use `api.Worker`.
 
 ### Fixed
+
+- `pktpy_ext`: after a failed `load`, the editor saved the running script over the file that failed to load.
+
+- `pktpy_ext`: closing the editor after shortening a script left the end of the old text in the file. If the file cannot be written, the editor now posts an error instead of reloading the old script.
 
 - `api.sysfile_read` returned binary data as an invalid `str`, and indexing one made pocketpy abort, which quits Max. It now raises `ValueError` for text that is not UTF-8; the new `api.sysfile_readbytes` returns `bytes`, and `sysfile_write` accepts them. Both read functions return what remains near the end of the file instead of raising. Zero bytes no longer cut the data short.
 

@@ -298,3 +298,66 @@ def test_ext_missing_script():
     """The object is created without a script"""
     box = make_box("pktpy_ext apitest_no_such_script.py")
     assert not box.is_null()
+
+
+WATCH_LOG = []      # the version of each watched script that was loaded
+
+
+def write_script(name, version):
+    """Write a script that logs its version when it loads"""
+    fh = api.path_createsysfile(name, temp_file(name), "TEXT")
+    api.sysfile_write(fh, "import api\n@api.external\nclass Watched:\n    def __init__(self):\n"
+                      + f"        WATCH_LOG.append({version})\n")
+    api.path_closesysfile(fh)
+
+
+def in_search_path(name):
+    """Max takes a moment to notice a new file"""
+    return lambda: api.locatefile_extended(name) is not None
+
+
+def test_ext_autowatch():
+    """A change to the script's file reloads it once; a broken script is not loaded"""
+    write_script("apitest_watch.py", "'a'")
+    yield in_search_path("apitest_watch.py")
+    WATCH_LOG.clear()
+    ptr = make_box("pktpy_ext apitest_watch.py @autowatch 1").get_object().pointer()
+    make_box("pktpy_ext apitest_watch.py")      # does not watch
+    assert WATCH_LOG == ["a", "a"], str(WATCH_LOG)
+    yield 1100                                  # file times can have 1 s resolution
+    write_script("apitest_watch.py", "'b'")
+    yield lambda: len(WATCH_LOG) > 2
+    yield 1100
+    assert WATCH_LOG == ["a", "a", "b"], str(WATCH_LOG)
+    write_script("apitest_watch.py", "")        # append() raises
+    yield 1100
+    write_script("apitest_watch.py", "'c'")
+    yield lambda: len(WATCH_LOG) > 3
+    api.send_anything(ptr, "autowatch", 0)
+    yield 1100
+    write_script("apitest_watch.py", "'d'")
+    yield 1500
+    assert WATCH_LOG == ["a", "a", "b", "c"], str(WATCH_LOG)
+
+
+def test_ext_autowatch_load():
+    """load watches the new file; a failed load keeps watching the old one"""
+    write_script("apitest_watch.py", "'a'")
+    write_script("apitest_watch2.py", "")
+    yield in_search_path("apitest_watch.py")
+    yield in_search_path("apitest_watch2.py")
+    WATCH_LOG.clear()
+    ptr = make_box("pktpy_ext apitest_watch.py @autowatch 1").get_object().pointer()
+    api.send_anything(ptr, "load", "apitest_watch2.py")
+    api.send_anything(ptr, "load", "apitest_no_such_file.py")
+    yield 1100
+    write_script("apitest_watch.py", "'b'")
+    yield lambda: len(WATCH_LOG) > 1
+    write_script("apitest_watch2.py", "'c'")
+    api.send_anything(ptr, "load", "apitest_watch2.py")
+    yield 1100
+    write_script("apitest_watch.py", "'d'")
+    write_script("apitest_watch2.py", "'e'")
+    yield lambda: len(WATCH_LOG) > 3
+    yield 1100
+    assert WATCH_LOG == ["a", "b", "c", "e"], str(WATCH_LOG)
