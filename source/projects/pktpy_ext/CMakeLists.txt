@@ -49,6 +49,12 @@ target_link_libraries(
 
 include(${CMAKE_CURRENT_SOURCE_DIR}/../../max-sdk-base/script/max-posttarget.cmake)
 
+# /std:c11 implies /Zc:preprocessor, under which the SDK's C74_VARFUN
+# (object_method, object_new) does not expand.
+if (MSVC)
+    target_compile_options(${PROJECT_NAME} PRIVATE /Zc:preprocessor-)
+endif ()
+
 
 # call.c against pocketpy, without Max: it calls no Max functions.
 add_executable(pktpy_ext_call_test tests/call_test.c call.c ../pktpy/convert.c)

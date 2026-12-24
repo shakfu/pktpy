@@ -69,6 +69,11 @@ endif()
 
 list(APPEND BUILD_TARGETS pktpy pktpy_ext pktpy_code pktpy_repl)
 
+# max-pretarget.cmake builds externals with /MT; the static libs must match.
+if (MSVC)
+    set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+endif ()
+
 # build shared thirdparty dependencies
 add_subdirectory(${THIRDPARTY_DEPS})
 
