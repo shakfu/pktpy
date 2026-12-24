@@ -55,7 +55,8 @@ t_max_err pktpy_name_set(t_pktpy *x, t_object *attr, long argc, t_atom *argv);
 // ----------------------------------------------------------------------------
 // Helpers
 
-void pktpy_float(t_pktpy *x, double f);
+void pktpy_int(t_pktpy* x, t_atom_long n);
+void pktpy_float(t_pktpy* x, double f);
 
 // ----------------------------------------------------------------------------
 // Path helpers
@@ -85,6 +86,7 @@ t_max_err pktpy_handle_output(t_pktpy* x, py_GlobalRef retval);
 
 t_max_err pktpy_import(t_pktpy* x, t_symbol* s);
 t_max_err pktpy_exec(t_pktpy* x, t_symbol* s, long argc, t_atom* argv);
+t_max_err pktpy_anything(t_pktpy* x, t_symbol* s, long argc, t_atom* argv);
 t_max_err pktpy_eval(t_pktpy* x, t_symbol* s, long argc, t_atom* argv);
 t_max_err pktpy_execfile(t_pktpy* x, t_symbol* s);
 

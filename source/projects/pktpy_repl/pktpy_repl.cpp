@@ -149,7 +149,8 @@ class Python : public Language {
   private:
 	/* Looked up on every use, never stored: a pktpy object can be freed at any time. */
 	t_object *target(Link *link) {
-		t_object *o = (t_object *)object_findregistered(CLASS_BOX, x->target);
+		t_linklist *handle = (t_linklist *)object_findregistered(gensym(PY_REPL_NAMESPACE), x->target);
+		t_object *o = handle ? (t_object *)linklist_getindex(handle, 0) : nullptr;
 		if (!o || object_classname(o) != gensym("pktpy")) {
 			if (link)
 				*link = Link::NotFound;

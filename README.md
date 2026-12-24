@@ -8,7 +8,7 @@ Four Max externals. All `pktpy` objects share one pocketpy interpreter and one `
 
 | External | Purpose |
 |-|-|
-| `pktpy` | Run Python: `eval`, `exec`, `import`, files, a text editor |
+| `pktpy` | Run Python code sent as messages, call a function with numbers, run files, edit text |
 | `pktpy_ext` | Write a Max object's behaviour in a Python class, like `js` |
 | `pktpy_code` | Code editor box that sends `exec` / `eval` to a `pktpy` |
 | `pktpy_repl` | Interactive Python console linked to a `pktpy` |
@@ -22,13 +22,29 @@ Each external has a help patch (`help/`) and a reference page (`docs/refpages/pk
 ### `pktpy`
 
 ```
-[eval "2 + 2"(  ->  [pktpy]  ->  [print]     prints 4
+[2 + 2(  ->  [pktpy]  ->  [print]     prints 4
 ```
 
-Quote code that has spaces or commas: Max splits an unquoted message into atoms, and only the first is run.
+A message that is not listed below runs as Python code: an expression sends its value out the left outlet, other code runs as statements. Max changes some code before `pktpy` receives it:
+
+- A comma or semicolon ends the message. Quote the whole message, `"max(1, 2)"`, or escape the comma, `max(1\, 2)`.
+- Double quotes are removed. Write strings with single quotes: `x = 'a'`. In a longer message, quoted text with spaces stays a string: `x = "a b"`.
+
+If the code starts with the name of a message or attribute, use `exec`: `exec name = 1`. `import math as m` also needs `exec`. Without `@call`, a number alone is ignored; `eval 42` outputs it.
+
+`@call <function>` sends numbers to a Python function, one argument per number:
+
+```
+[add = lambda *n: sum(n)(  ->  [pktpy]                     define it once, in any pktpy
+[60 0.5 -3(                ->  [pktpy @call add]           outputs 57.5
+```
+
+A message with a symbol in it, such as `2 + 2`, still runs as code. The name is looked up at each call, so the function can be defined or redefined later. `patchers/pktpy/call.maxpat` is an example. With Overdrive on, calls are deferred to the main thread; for exact timing, or a script with its own state, use `pktpy_ext`.
 
 | Message | Effect |
 |-|-|
+| int, float, list of numbers | Call the `@call` function; at most 1024 numbers |
+| `<code>` | `eval` if the code is an expression, otherwise `exec` |
 | `eval <expr>` | Evaluate an expression; its value goes out the left outlet |
 | `exec <code>` | Run statements |
 | `import <module>` | Import a module into `__main__` |
@@ -39,13 +55,13 @@ Quote code that has spaces or commas: Max splits an unquoted message into atoms,
 | `bang` | Run a short demo |
 | double-click | Open the editor; closing it runs the code |
 
-Attributes: `@name` (patch-wide name; `pktpy_repl` links by it), `@onpreset` (code to run when a connected `[preset]` stores) and `@debug` (post trace messages).
+Attributes: `@name` (patch-wide name; `pktpy_repl` links by it), `@call` (function that receives numbers), `@onpreset` (code to run when a connected `[preset]` stores) and `@debug` (post trace messages).
 
 Outlets, left to right:
 
-1. `eval` result: int, float, a symbol for `str`, 0 or 1 for `bool`, a list for a list or tuple
+1. value of an expression or `@call` function: int, float, a symbol for `str`, 0 or 1 for `bool`, a list for a list or tuple
 2. bang on error: Python raised, or the message was malformed. The traceback goes to the Max console.
-3. bang on success: the code ran without raising. `eval` of `None` outputs nothing; a `dict` or other value with no Max form posts a warning and outputs nothing.
+3. bang on success: the code ran without raising. `None` outputs nothing; a `dict` or other value with no Max form posts a warning and outputs nothing.
 
 ### `pktpy_ext`
 
@@ -94,7 +110,7 @@ To edit a `pktpy_ext` script in it, give both boxes the same file. No patch cord
 
 Right-click the editor and choose "Save to .py" to reload the script. A reload resets the script's state. Leave `@autowrite` off: it saves 400 ms after each edit, so it would load unfinished code. `patchers/pktpy_ext/live_edit.maxpat` is an example.
 
-`[pktpy_repl @pktpy <name>]` is a console that runs code through the `pktpy` with that `@name`; the first `pktpy` without `@name` is `__main__`.
+`[pktpy_repl @pktpy <name>]` is a console that runs code through the `pktpy` with that `@name`; the first `pktpy` without `@name` is `__main__`. If two have the same name, the first keeps it.
 
 ### Timing and threads
 
@@ -160,7 +176,7 @@ source/
 │   │   ├── pktpy_api.h     # Python C API bindings for Max
 │   │   ├── api/            # Per-type Max API bindings (api_*.h)
 │   │   ├── repl.c/h        # py_repl_abi.h interface used by pktpy_repl
-│   │   ├── convert.c/h     # Python list/tuple to Max atoms
+│   │   ├── convert.c/h     # Python values to Max atoms, atoms to code and calls
 │   │   ├── deferred.c/h    # api.defer calls kept alive until they run
 │   │   ├── preset_call.h   # Calls Max's variadic preset_store
 │   │   └── tests/          # api, convert, deferred, preset and repl tests (no Max needed)
@@ -186,7 +202,9 @@ source/
 │   └── tests/              # pytest tests for both scripts
 └── max-sdk-base/           # Max SDK (git submodule)
 examples/
-├── pktpy/                  # hello.py, used by pktpy.maxhelp
+├── pktpy/                  # Example scripts for pktpy
+│   ├── hello.py            # Used by pktpy.maxhelp
+│   └── note_functions.py   # Functions for @call
 ├── pktpy_ext/              # Example scripts for pktpy_ext
 │   ├── README.md           # Complete pktpy_ext documentation
 │   ├── simple.py           # Basic example
@@ -199,6 +217,7 @@ examples/
 └── tests/                  # Python tests that run in Max, for pktpy and pktpy_ext
 help/                       # .maxhelp files, one per external
 docs/refpages/pktpy/        # Reference pages (.maxref.xml), one per external
+patchers/pktpy/             # Patch for note_functions.py
 patchers/pktpy_ext/         # Patches for arpeggiator.py, euclidean.py and live_edit.py
 patchers/tests/             # Regression patches, and the api tests that run in Max
 ```

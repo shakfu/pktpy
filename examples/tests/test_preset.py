@@ -53,7 +53,7 @@ def test_preset_after_error():
     """Max must not drop the state of an object that has posted an error"""
     box = make_box("pktpy")
     ptr = box.get_object().pointer()
-    api.send_anything(ptr, "exec", 5)           # posts an error
+    api.send_anything(ptr, "exec", "x =")        # posts an error
     api.send_anything(ptr, "onpreset", "save_state()")
     preset = preset_for(box)
     STATE.clear()

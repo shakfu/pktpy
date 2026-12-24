@@ -13,7 +13,7 @@
 			200,
 			120,
 			700,
-			590
+			605
 		],
 		"autosave": 0,
 		"boxes": [
@@ -165,7 +165,7 @@
 						480,
 						22
 					],
-					"text": "exec \"run_tests('test_module', 'test_external', 'test_object', 'test_object_registration', 'test_message', 'test_inlet', 'test_preset', 'test_pattr', 'test_outlet', 'test_patcher_manipulation')\"",
+					"text": "exec \"run_tests('test_module', 'test_external', 'test_object', 'test_object_registration', 'test_message', 'test_code_message', 'test_call', 'test_inlet', 'test_preset', 'test_pattr', 'test_outlet', 'test_patcher_manipulation')\"",
 					"outlettype": [
 						""
 					]
@@ -195,7 +195,7 @@
 					"numoutlets": 1,
 					"patching_rect": [
 						20,
-						314,
+						329,
 						480,
 						22
 					],
@@ -213,7 +213,7 @@
 					"numoutlets": 0,
 					"patching_rect": [
 						510,
-						314,
+						329,
 						150,
 						20
 					],
@@ -229,7 +229,7 @@
 					"numoutlets": 1,
 					"patching_rect": [
 						20,
-						346,
+						361,
 						480,
 						22
 					],
@@ -247,7 +247,7 @@
 					"numoutlets": 0,
 					"patching_rect": [
 						510,
-						346,
+						361,
 						150,
 						20
 					],
@@ -263,7 +263,7 @@
 					"numoutlets": 1,
 					"patching_rect": [
 						20,
-						378,
+						393,
 						480,
 						22
 					],
@@ -281,7 +281,7 @@
 					"numoutlets": 0,
 					"patching_rect": [
 						510,
-						378,
+						393,
 						150,
 						20
 					],
@@ -297,7 +297,7 @@
 					"numoutlets": 3,
 					"patching_rect": [
 						20,
-						450,
+						465,
 						130,
 						22
 					],
@@ -317,7 +317,7 @@
 					"numoutlets": 1,
 					"patching_rect": [
 						20,
-						485,
+						500,
 						80,
 						22
 					],
@@ -335,7 +335,7 @@
 					"numoutlets": 1,
 					"patching_rect": [
 						20,
-						520,
+						535,
 						320,
 						22
 					],
@@ -353,7 +353,7 @@
 					"numoutlets": 0,
 					"patching_rect": [
 						170,
-						485,
+						500,
 						120,
 						22
 					],

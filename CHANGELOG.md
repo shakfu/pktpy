@@ -20,7 +20,7 @@
 
 - macOS externals export only `ext_main`. Before, `pktpy` and `pktpy_ext` exported pocketpy's symbols (821 and 908).
 
-- README: documents all four externals, `self.inlet`, `make test`, the CI package, and timing and threads. It had the error and success outlets reversed, and its `eval 2 + 2` example ran only `2`.
+- README: documents all four externals, `self.inlet`, `make test`, the CI package, and timing and threads. It had the error and success outlets reversed.
 
 ### Added
 
@@ -88,6 +88,10 @@
 
 - `pktpy_ext @autowatch 1` reloads the script when its file is saved, in `pktpy_code @file` or any other editor; see `patchers/pktpy_ext/live_edit.maxpat`. Sending code from `pktpy_code` through a patch cord was rejected: the running script could then differ from its file.
 
+- `pktpy`: `eval` and `exec` are optional, as in `py`. `2 + 2` outputs 4 and `x = 1` runs as a statement. The code is compiled first to choose between the two, so nothing runs twice. Misspelled messages now give a Python error instead of "doesn't understand".
+
+- `pktpy @call <function>` calls a Python function with the numbers it receives, one argument per number, and outputs the result: `[pktpy @call snap]`. The function is called directly, because generated code would be compiled again for every number. One call takes at most 1024 numbers. See `patchers/pktpy/call.maxpat`, which uses `examples/pktpy/note_functions.py`, and the "call" tab in `pktpy.maxhelp`.
+
 ### Removed
 
 - `docs/`: 12 finished plans, designs and status notes. The pocketpy and Max C API rules worth keeping are in `docs/implementation_notes.md`.
@@ -99,6 +103,10 @@
 - `api.SysThread`. Its thread could not run the callback: pocketpy cannot run one interpreter on two threads. Use `api.Worker`.
 
 ### Fixed
+
+- `pktpy`: setting `@name` in an open patch cut the object off from its patch cords, because Max drops them when an object is registered again. The name now belongs to a separate handle, which `pktpy_repl` looks up, so the two externals must be updated together. If two objects have the same name, the first keeps it.
+
+- `pktpy`: `eval` and `exec` take unquoted code. `eval 2 + 2` ran only `2`, and `eval 42` was an error.
 
 - `pktpy_ext`: after a failed `load`, the editor saved the running script over the file that failed to load.
 

@@ -7,6 +7,9 @@
 
 #define PY_REPL_ABI 1
 
+/* Namespace of the names: each is a linklist that holds the pktpy object. */
+#define PY_REPL_NAMESPACE "pktpy"
+
 /* emit kinds */
 enum { PY_REPL_OUT, PY_REPL_ERR, PY_REPL_RESULT, PY_REPL_TRACEBACK, PY_REPL_NAME };
 

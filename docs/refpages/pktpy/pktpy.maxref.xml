@@ -10,13 +10,13 @@
 	<inletlist>
 		<inlet id="0" type="INLET_TYPE">
 			<digest>Messages</digest>
-			<description>exec, eval, import, execfile, load, read, run.</description>
+			<description>Python code, numbers for the @call function, or exec, eval, import, execfile, load, read, run.</description>
 		</inlet>
 	</inletlist>
 	<outletlist>
 		<outlet id="0" type="OUTLET_TYPE">
-			<digest>eval result</digest>
-			<description>The value of an eval expression: int, float, symbol, or a list for a Python list or tuple.</description>
+			<digest>expression value</digest>
+			<description>The value of an expression or of the @call function: int, float, symbol, or a list for a Python list or tuple.</description>
 		</outlet>
 		<outlet id="1" type="OUTLET_TYPE">
 			<digest>bang on error</digest>
@@ -30,12 +30,40 @@
 	<objarglist>
 	</objarglist>
 	<methodlist>
+		<method name="anything">
+			<arglist>
+				<arg name="code" optional="0" type="list" />
+			</arglist>
+			<digest>Run Python code</digest>
+			<description>Runs the whole message as Python code: as eval if it is an expression, otherwise as exec. Quote code that contains commas or semicolons, and write strings with single quotes, because Max removes double quotes. Code whose first word is the name of a message or attribute needs exec, e.g. exec name = 1.</description>
+		</method>
+		<method name="list">
+			<arglist>
+				<arg name="code" optional="0" type="list" />
+			</arglist>
+			<digest>Call a function, or run code that starts with a number</digest>
+			<description>With @call set, a list of numbers calls that function with one argument per number, at most 1024. Any other list runs as code, as for anything, e.g. 2 + 2.</description>
+		</method>
+		<method name="int">
+			<arglist>
+				<arg name="number" optional="0" type="int" />
+			</arglist>
+			<digest>Call the @call function</digest>
+			<description>Calls the @call function with the number and sends its value out the left outlet. Ignored if @call is not set.</description>
+		</method>
+		<method name="float">
+			<arglist>
+				<arg name="number" optional="0" type="float" />
+			</arglist>
+			<digest>Call the @call function</digest>
+			<description>As int.</description>
+		</method>
 		<method name="eval">
 			<arglist>
 				<arg name="expression" optional="0" type="symbol" />
 			</arglist>
 			<digest>Evaluate an expression</digest>
-			<description>Evaluates one Python expression and sends its value out the left outlet: int, float, a symbol for str, 0 or 1 for bool, a list for a list or tuple. None outputs nothing. A dict, an empty list and other types post a warning and output nothing. Both bang the success outlet. Quote code that contains spaces or commas.</description>
+			<description>Evaluates one Python expression and sends its value out the left outlet: int, float, a symbol for str, 0 or 1 for bool, a list for a list or tuple. None outputs nothing. A dict, an empty list and other types post a warning and output nothing. Both bang the success outlet. Quote code that contains commas or semicolons.</description>
 		</method>
 		<method name="exec">
 			<arglist>
@@ -89,6 +117,10 @@
 		<attribute name="name" get="1" set="1" type="symbol" size="1">
 			<digest>Patch-wide name</digest>
 			<description>Registers the object under this name. pktpy_repl links to a pktpy object by this name.</description>
+		</attribute>
+		<attribute name="call" get="1" set="1" type="symbol" size="1">
+			<digest>Function to call with numbers</digest>
+			<description>A function in __main__, or an expression such as obj.method. An int, a float or a list of numbers calls it. The name is looked up at each call.</description>
 		</attribute>
 		<attribute name="onpreset" get="1" set="1" type="symbol" size="1">
 			<digest>Code to run when a preset is stored</digest>

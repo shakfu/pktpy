@@ -8,6 +8,7 @@
 #include "pktpy_api.h"
 #include "repl.h"
 #include "convert.h"
+#include "py_repl_abi.h"
 
 // ----------------------------------------------------------------------------
 // globals
@@ -23,8 +24,10 @@ t_class* pktpy_class = NULL; // global pointer to object class
 struct t_pktpy {
     t_object ob;
     t_symbol* name;             /// name of external instance
-    t_bool registered;          /// registered under name, for pktpy_repl
+    t_linklist* handle;         /// registered under name, for pktpy_repl
+    bool created;               /// the arguments are read, so a new name is a rename
     char debug;                 /// post trace messages (@debug)
+    t_symbol* call;             /// function that receives numbers (@call)
     t_symbol* onpreset;         /// code to run when [preset] stores (@onpreset)
 
     // params
@@ -86,17 +89,28 @@ static bool pktpy_defer_off_main(t_pktpy* x, t_symbol* s, long argc, t_atom* arg
     return true;
 }
 
-// Register x under its name or a unique one, replacing an earlier registration.
-// Otherwise object_post() and object_error() register it as "nobox", and
-// [preset] silently drops the state of such objects.
-static void pktpy_register(t_pktpy* x)
+// Free the handle that pktpy_repl finds x by.
+static void pktpy_unlink(t_pktpy* x)
 {
-    if (x->registered) {
-        object_unregister(x);
-        x->registered = 0;
+    if (x->handle) {
+        object_unregister(x->handle);
+        object_free(x->handle);
+        x->handle = NULL;
     }
-    object_register(CLASS_BOX, x->name != gensym("") ? x->name : symbol_unique(), x);
-    x->registered = 1;
+}
+
+// Register a handle to x under its name. x itself cannot be registered again:
+// that cuts its patch cords. If the name is taken, the first object keeps it.
+static void pktpy_link(t_pktpy* x)
+{
+    pktpy_unlink(x);
+    if (x->name == gensym("") || object_findregistered(gensym(PY_REPL_NAMESPACE), x->name)) {
+        return;
+    }
+    x->handle = linklist_new();
+    linklist_flags(x->handle, OBJ_FLAG_REF);    // freeing the handle leaves x alone
+    linklist_append(x->handle, x);
+    object_register(gensym(PY_REPL_NAMESPACE), x->name, x->handle);
 }
 
 // The pocketpy VM is process-wide and cannot be re-created after py_finalize,
@@ -145,9 +159,9 @@ static void* pktpy_repl_run_this(t_pktpy* x, const char* code, py_repl_sink* sin
 
 static void pktpy_assist(t_pktpy* x, void* b, long m, long a, char* s)
 {
-    static const char* outlets[] = {"eval result", "bang on error", "bang on success"};
+    static const char* outlets[] = {"expression value", "bang on error", "bang on success"};
     if (m == ASSIST_INLET) {
-        snprintf(s, 256, "exec, eval, import, execfile, load, read, run");
+        snprintf(s, 256, "Python code, numbers for @call, or exec, eval, import, execfile, load, read, run");
     } else if (a >= 0 && a < 3) {
         snprintf(s, 256, "%s", outlets[a]);
     }
@@ -183,11 +197,14 @@ void ext_main(void* r)
                            A_GIMME, 0);
 
     class_addmethod(c, (method)pktpy_bang,  "bang", 0);
+    class_addmethod(c, (method)pktpy_int,   "int",   A_LONG, 0);
     class_addmethod(c, (method)pktpy_float, "float", A_FLOAT, 0);
 
     class_addmethod(c, (method)pktpy_import,     "import",     A_SYM,     0);
     class_addmethod(c, (method)pktpy_eval,       "eval",       A_GIMME,   0);
     class_addmethod(c, (method)pktpy_exec,       "exec",       A_GIMME,   0);
+    class_addmethod(c, (method)pktpy_anything,   "list",       A_GIMME,   0);
+    class_addmethod(c, (method)pktpy_anything,   "anything",   A_GIMME,   0);
     class_addmethod(c, (method)pktpy_execfile,   "execfile",   A_DEFSYM,  0);
 
     // code editor
@@ -215,6 +232,10 @@ void ext_main(void* r)
     CLASS_ATTR_BASIC(c,     "name", 0);
     CLASS_ATTR_SAVE(c,      "name", 0);
     CLASS_ATTR_ACCESSORS(c, "name", pktpy_name_get, pktpy_name_set);
+
+    CLASS_ATTR_SYM(c,       "call", 0,  t_pktpy, call);
+    CLASS_ATTR_LABEL(c,     "call", 0,  "function to call with numbers");
+    CLASS_ATTR_SAVE(c,      "call", 0);
 
     CLASS_ATTR_SYM(c,       "onpreset", 0, t_pktpy, onpreset);
     CLASS_ATTR_LABEL(c,     "onpreset", 0, "code to run when [preset] stores");
@@ -253,7 +274,13 @@ void* pktpy_new(t_symbol* s, long argc, t_atom* argv)
 
         x->name = gensym("");
         x->onpreset = gensym("");
-        pktpy_register(x);
+        x->call = gensym("");
+        x->handle = NULL;
+        x->created = false;
+
+        // Otherwise object_post() and object_error() register x as "nobox", and
+        // [preset] silently drops the state of such objects.
+        object_register(CLASS_BOX, symbol_unique(), x);
 
         x->param0 = 7.0;
         x->param1 = 500.0;
@@ -262,10 +289,11 @@ void* pktpy_new(t_symbol* s, long argc, t_atom* argv)
         attr_args_process(x, argc, argv);
 
         // pktpy_repl finds this object by @name; the first unnamed one is __main__
-        if (x->name == gensym("") && !object_findregistered(CLASS_BOX, gensym("__main__"))) {
+        if (x->name == gensym("") && !object_findregistered(gensym(PY_REPL_NAMESPACE), gensym("__main__"))) {
             x->name = gensym("__main__");
         }
-        pktpy_register(x);
+        x->created = true;
+        pktpy_link(x);
 
         pktpy_init(x);
 
@@ -277,9 +305,8 @@ void pktpy_free(t_pktpy* x) {
     buffers_release(x);
     inlets_release(x);
     schedule_release(x);
-    if (x->registered) {
-        object_unregister(x);
-    }
+    pktpy_unlink(x);
+    object_unregister(x);
 }
 
 
@@ -557,19 +584,70 @@ static bool pktpy_run_code(t_pktpy* x, const char* code, enum py_CompileMode mod
     return ok;
 }
 
-// The code argument of exec and eval: one symbol. NULL, after posting why, if
-// there is none; quote code that has spaces, so Max keeps it one symbol.
-static const char* pktpy_code_arg(t_pktpy* x, t_symbol* s, long argc, t_atom* argv)
+// Whether code is one expression. Only compiles it, so nothing runs twice.
+static bool pktpy_is_expression(const char* code)
 {
-    if (argc < 1 || atom_gettype(argv) != A_SYM) {
-        object_error((t_object*)x, "%s needs code as one symbol, e.g. %s \"x = 1\"",
-                     s->s_name, s->s_name);
-        return NULL;
+    py_StackRef p0 = py_peek(0);
+    bool ok = py_compile(code, "<string>", EVAL_MODE, false);
+    if (!ok) {
+        py_clearexc(p0);
     }
-    if (argc > 1) {
-        object_warn((t_object*)x, "%s: only the first atom is run; quote the code", s->s_name);
+    return ok;
+}
+
+// After running code: report the exception, or output the value, and bang the result.
+static t_max_err pktpy_finish(t_pktpy* x, bool ok, py_StackRef p0, bool output)
+{
+    if (!ok) {
+        pktpy_report_exc(p0);
+        pktpy_bang_failure(x);
+        return MAX_ERR_GENERIC;
     }
-    return atom_getsym(argv)->s_name;
+    // Success means no exception. Only a failed conversion is an error.
+    if (output && pktpy_handle_output(x, py_retval()) != MAX_ERR_NONE) {
+        pktpy_bang_failure(x);
+        return MAX_ERR_GENERIC;
+    }
+    pktpy_bang_success(x);
+    return MAX_ERR_NONE;
+}
+
+// Run code, output its value if it is an expression, and bang the result.
+static t_max_err pktpy_run_message(t_pktpy* x, const char* code, enum py_CompileMode mode)
+{
+    PKTPY_DEBUG(x, "%s %s", mode == EVAL_MODE ? "eval" : "exec", code);
+    py_StackRef p0 = py_peek(0);
+    bool ok = pktpy_run_code(x, code, mode);
+    return pktpy_finish(x, ok, p0, mode == EVAL_MODE);
+}
+
+// Call the @call function with numbers.
+static t_max_err pktpy_run_call(t_pktpy* x, long argc, t_atom* argv)
+{
+    PKTPY_DEBUG(x, "call %s with %ld numbers", x->call->s_name, argc);
+    py_StackRef p0 = py_peek(0);
+    void* prev = api_set_this(x);
+    bool ok = pktpy_call_numbers(x->call->s_name, argc, argv);
+    api_set_this(prev);
+    return pktpy_finish(x, ok, p0, true);
+}
+
+// exec and eval: run the arguments of message s.
+static t_max_err pktpy_run_args(t_pktpy* x, t_symbol* s, long argc, t_atom* argv,
+                                enum py_CompileMode mode)
+{
+    if (pktpy_defer_off_main(x, s, argc, argv)) {
+        return MAX_ERR_NONE;
+    }
+    char* code = pktpy_atoms_to_code(argc, argv);
+    if (code == NULL) {
+        object_error((t_object*)x, "%s needs code, e.g. %s \"x = 1\"", s->s_name, s->s_name);
+        pktpy_bang_failure(x);
+        return MAX_ERR_GENERIC;
+    }
+    t_max_err err = pktpy_run_message(x, code, mode);
+    py_free(code);
+    return err;
 }
 
 
@@ -619,7 +697,7 @@ error:
 
 
 /**
- * @brief Execute a max symbol as one to many lines of pktpy code
+ * @brief Run the arguments as statements
  *
  * @param x pointer to object structure
  * @param s symbol
@@ -629,66 +707,71 @@ error:
  */
 t_max_err pktpy_exec(t_pktpy* x, t_symbol* s, long argc, t_atom* argv)
 {
-    if (pktpy_defer_off_main(x, s, argc, argv)) {
-        return MAX_ERR_NONE;
-    }
-    py_StackRef p0 = py_peek(0);
-    const char* py_argv = pktpy_code_arg(x, s, argc, argv);
-    if (py_argv == NULL) {
-        goto error;
-    }
-
-    bool ok = pktpy_run_code(x, py_argv, EXEC_MODE);
-    if(!ok) goto error;
-
-    pktpy_bang_success(x);
-    PKTPY_DEBUG(x, "exec %s", py_argv);
-    return MAX_ERR_NONE;
-
-error:
-    pktpy_report_exc(p0);
-    pktpy_bang_failure(x);
-    return MAX_ERR_GENERIC;
+    return pktpy_run_args(x, s, argc, argv, EXEC_MODE);
 }
 
 
 /**
- * @brief Evaluate a max symbol as a python expression
+ * @brief Evaluate the arguments as one expression and output its value
  *
  * @param x pointer to object structure
- * @param s symbol of object to be evaluated
+ * @param s symbol
  * @param argc atom argument count
  * @param argv atom argument vector
  * @return t_max_err error code
  */
 t_max_err pktpy_eval(t_pktpy* x, t_symbol* s, long argc, t_atom* argv)
 {
+    return pktpy_run_args(x, s, argc, argv, EVAL_MODE);
+}
+
+
+/**
+ * @brief Run a whole message as code: eval an expression, exec anything else
+ *
+ * @param x pointer to object structure
+ * @param s first word, or "list" for a message that starts with a number
+ * @param argc atom argument count
+ * @param argv atom argument vector
+ * @return t_max_err error code
+ */
+t_max_err pktpy_anything(t_pktpy* x, t_symbol* s, long argc, t_atom* argv)
+{
     if (pktpy_defer_off_main(x, s, argc, argv)) {
         return MAX_ERR_NONE;
     }
-    py_StackRef p0 = py_peek(0);
-    const char* py_argv = pktpy_code_arg(x, s, argc, argv);
-    if (py_argv == NULL) {
-        pktpy_bang_failure(x);
-        return MAX_ERR_GENERIC;
+    if (s == gensym("list") && x->call != gensym("") && pktpy_all_numbers(argc, argv)) {
+        return pktpy_run_call(x, argc, argv);
     }
-    PKTPY_DEBUG(x, "%s %s", s->s_name, py_argv);
-
-    bool ok = pktpy_run_code(x, py_argv, EVAL_MODE);
-
-    if (ok) {
-        // Success means no exception. Only a failed conversion is an error.
-        if (pktpy_handle_output(x, py_retval()) != MAX_ERR_NONE) {
+    t_atom* atoms = NULL;
+    if (s != gensym("list") || argc == 0) {
+        atoms = (t_atom*)sysmem_newptr((argc + 1) * sizeof(t_atom));
+        if (atoms == NULL) {
+            object_error((t_object*)x, "out of memory");
             pktpy_bang_failure(x);
-            return MAX_ERR_GENERIC;
+            return MAX_ERR_OUT_OF_MEM;
         }
-        pktpy_bang_success(x);
-        return MAX_ERR_NONE;
-    } else {
-        pktpy_report_exc(p0);
-        pktpy_bang_failure(x);
-        return MAX_ERR_GENERIC;
+        atom_setsym(atoms, s);
+        for (long i = 0; i < argc; i++) {
+            atoms[i + 1] = argv[i];
+        }
+        argv = atoms;
+        argc++;
     }
+
+    t_max_err err = MAX_ERR_GENERIC;
+    char* code = pktpy_atoms_to_code(argc, argv);
+    if (code != NULL) {
+        err = pktpy_run_message(x, code, pktpy_is_expression(code) ? EVAL_MODE : EXEC_MODE);
+        py_free(code);
+    } else {
+        object_error((t_object*)x, "cannot convert the message to text");
+        pktpy_bang_failure(x);
+    }
+    if (atoms) {
+        sysmem_freeptr(atoms);
+    }
+    return err;
 }
 
 
@@ -927,9 +1010,26 @@ error:
 
 
 
-void pktpy_float(t_pktpy *x, double f)
+// A number alone: for the @call function, or ignored without one.
+static void pktpy_number(t_pktpy* x, t_symbol* s, t_atom* number)
 {
-    PKTPY_DEBUG(x, "float: %f", f);
+    if (x->call != gensym("") && !pktpy_defer_off_main(x, s, 1, number)) {
+        pktpy_run_call(x, 1, number);
+    }
+}
+
+void pktpy_int(t_pktpy* x, t_atom_long n)
+{
+    t_atom a;
+    atom_setlong(&a, n);
+    pktpy_number(x, gensym("int"), &a);
+}
+
+void pktpy_float(t_pktpy* x, double f)
+{
+    t_atom a;
+    atom_setfloat(&a, f);
+    pktpy_number(x, gensym("float"), &a);
 }
 
 
@@ -988,8 +1088,8 @@ t_max_err pktpy_name_set(t_pktpy *x, t_object *attr, long argc, t_atom *argv)
 {
     if (argc && argv) {
         x->name = atom_getsym(argv);
-        if (x->registered) {
-            pktpy_register(x);
+        if (x->created) {
+            pktpy_link(x);
         }
     }
     return MAX_ERR_NONE;
