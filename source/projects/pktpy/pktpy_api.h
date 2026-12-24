@@ -1075,6 +1075,7 @@ bool api_module_initialize(const char* class_name) {
     py_bindfunc(mod, "path_createsysfile", api_path_createsysfile);
     py_bindfunc(mod, "path_closesysfile", api_path_closesysfile);
     py_bindfunc(mod, "sysfile_read", api_sysfile_read);
+    py_bindfunc(mod, "sysfile_readbytes", api_sysfile_readbytes);
     py_bindfunc(mod, "sysfile_write", api_sysfile_write);
     py_bindfunc(mod, "sysfile_geteof", api_sysfile_geteof);
     py_bindfunc(mod, "sysfile_seteof", api_sysfile_seteof);

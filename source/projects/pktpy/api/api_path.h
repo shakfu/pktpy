@@ -244,7 +244,7 @@ static bool api_path_opensysfile(int argc, py_Ref argv) {
 }
 
 // api.path_createsysfile(filename, path_id, filetype) -> filehandle (int)
-// Create a new file
+// Create a file, or empty an existing one
 static bool api_path_createsysfile(int argc, py_Ref argv) {
     API_MAIN_THREAD_ONLY();
     PY_CHECK_ARGC(3);
@@ -271,6 +271,11 @@ static bool api_path_createsysfile(int argc, py_Ref argv) {
     if (result != 0) {
         return RuntimeError("Failed to create file");
     }
+    // An existing file keeps its contents.
+    if (sysfile_seteof(fh, 0) != MAX_ERR_NONE) {
+        sysfile_close(fh);
+        return RuntimeError("Failed to empty the existing file");
+    }
 
     py_newint(py_retval(), (py_i64)fh);
     return true;
@@ -290,54 +295,106 @@ static bool api_path_closesysfile(int argc, py_Ref argv) {
     return true;
 }
 
-// api.sysfile_read(filehandle, count) -> bytes
-// Read bytes from file
-static bool api_sysfile_read(int argc, py_Ref argv) {
-    API_MAIN_THREAD_ONLY();
-    PY_CHECK_ARGC(2);
-    PY_CHECK_ARG_TYPE(0, tp_int);
-    PY_CHECK_ARG_TYPE(1, tp_int);
-
-    t_filehandle fh = (t_filehandle)py_toint(py_arg(0));
-    t_ptr_size count = (t_ptr_size)py_toint(py_arg(1));
-
-    // Allocate buffer
-    char* buffer = (char*)sysmem_newptr(count + 1);
-    if (!buffer) {
-        return RuntimeError("Failed to allocate read buffer");
+// pocketpy aborts the process when it indexes a str that is not UTF-8.
+static bool path_is_utf8(const unsigned char* s, t_ptr_size size) {
+    for (t_ptr_size i = 0; i < size;) {
+        unsigned char c = s[i++];
+        int more = c < 0x80 ? 0 : (c >= 0xC2 && c < 0xE0) ? 1 : (c & 0xF0) == 0xE0 ? 2
+                 : (c >= 0xF0 && c < 0xF5) ? 3 : -1;
+        if (more < 0 || size - i < (t_ptr_size)more) {
+            return false;
+        }
+        for (; more > 0; more--) {
+            if ((s[i++] & 0xC0) != 0x80) {
+                return false;
+            }
+        }
     }
-
-    t_ptr_size actual = count;
-    t_max_err err = sysfile_read(fh, &actual, buffer);
-
-    if (err != MAX_ERR_NONE) {
-        sysmem_freeptr(buffer);
-        return RuntimeError("Failed to read from file");
-    }
-
-    buffer[actual] = '\0';
-    py_newstr(py_retval(), buffer);
-
-    sysmem_freeptr(buffer);
     return true;
 }
 
-// api.sysfile_write(filehandle, data)
-// Write string/bytes to file
+// Read up to `count` bytes into a new bytes object in py_retval(). Clamped to
+// what remains, because sysfile_read() fails if asked for more.
+static bool path_read_bytes(int argc, py_Ref argv, t_filehandle* fh, t_ptr_size* pos) {
+    PY_CHECK_ARGC(2);
+    PY_CHECK_ARG_TYPE(0, tp_int);
+    PY_CHECK_ARG_TYPE(1, tp_int);
+    *fh = (t_filehandle)py_toint(py_arg(0));
+    py_i64 count = py_toint(py_arg(1));
+    if (count < 0) {
+        return ValueError("count must not be negative");
+    }
+    t_ptr_size eof;
+    if (sysfile_getpos(*fh, pos) != MAX_ERR_NONE || sysfile_geteof(*fh, &eof) != MAX_ERR_NONE) {
+        return RuntimeError("Failed to read from file");
+    }
+    py_i64 left = eof > *pos ? (py_i64)(eof - *pos) : 0;
+    if (count > left) {
+        count = left;
+    }
+    if (count > INT32_MAX / 2) {
+        return ValueError("count is too large; read the file in parts");
+    }
+    unsigned char* data = py_newbytes(py_retval(), (int)count);
+    t_ptr_size actual = (t_ptr_size)count;
+    if (count > 0 && (sysfile_read(*fh, &actual, data) != MAX_ERR_NONE || actual != (t_ptr_size)count)) {
+        return RuntimeError("Failed to read from file");
+    }
+    return true;
+}
+
+// api.sysfile_readbytes(filehandle, count) -> bytes
+// Read up to count bytes; b'' at the end of the file
+static bool api_sysfile_readbytes(int argc, py_Ref argv) {
+    API_MAIN_THREAD_ONLY();
+    t_filehandle fh;
+    t_ptr_size pos;
+    return path_read_bytes(argc, argv, &fh, &pos);
+}
+
+// api.sysfile_read(filehandle, count) -> str
+// Read up to count bytes of UTF-8 text; '' at the end of the file
+static bool api_sysfile_read(int argc, py_Ref argv) {
+    API_MAIN_THREAD_ONLY();
+    t_filehandle fh;
+    t_ptr_size pos;
+    if (!path_read_bytes(argc, argv, &fh, &pos)) {
+        return false;
+    }
+    int size;
+    py_push(py_retval());
+    unsigned char* data = py_tobytes(py_peek(-1), &size);
+    bool ok = path_is_utf8(data, size);
+    if (ok) {
+        py_newstrv(py_retval(), (c11_sv){(const char*)data, size});
+    }
+    py_pop();
+    if (!ok) {
+        sysfile_setpos(fh, SYSFILE_FROMSTART, pos);
+        return ValueError("not UTF-8 text, or count splits a character; use sysfile_readbytes()");
+    }
+    return true;
+}
+
+// api.sysfile_write(filehandle, data) -> int
+// Write a str or bytes; returns the number of bytes written
 static bool api_sysfile_write(int argc, py_Ref argv) {
     API_MAIN_THREAD_ONLY();
     PY_CHECK_ARGC(2);
     PY_CHECK_ARG_TYPE(0, tp_int);
-    PY_CHECK_ARG_TYPE(1, tp_str);
 
     t_filehandle fh = (t_filehandle)py_toint(py_arg(0));
-    const char* data = py_tostr(py_arg(1));
-    t_ptr_size count = strlen(data);
+    const void* data;
+    int size;
+    if (py_istype(py_arg(1), tp_bytes)) {
+        data = py_tobytes(py_arg(1), &size);
+    } else {
+        PY_CHECK_ARG_TYPE(1, tp_str);
+        data = py_tostrn(py_arg(1), &size);
+    }
 
-    t_ptr_size actual = count;
-    t_max_err err = sysfile_write(fh, &actual, data);
-
-    if (err != MAX_ERR_NONE) {
+    t_ptr_size actual = size;
+    if (size > 0 && sysfile_write(fh, &actual, data) != MAX_ERR_NONE) {
         return RuntimeError("Failed to write to file");
     }
 
@@ -452,10 +509,13 @@ static bool api_sysfile_readtextfile(int argc, py_Ref argv) {
         return RuntimeError("Failed to read text file");
     }
 
-    py_newstr(py_retval(), sysmem_handlesize(h) > 0 && *h ? *h : "");
-
+    const char* text = sysmem_handlesize(h) > 0 && *h ? *h : "";
+    bool ok = path_is_utf8((const unsigned char*)text, strlen(text));
+    if (ok) {
+        py_newstr(py_retval(), text);
+    }
     sysmem_freehandle(h);
-    return true;
+    return ok ? true : ValueError("not UTF-8 text; use sysfile_readbytes()");
 }
 
 // api.path_deletefile(filename, path_id)

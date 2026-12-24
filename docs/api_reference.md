@@ -1,6 +1,6 @@
 # pktpy API Reference
 
-This document describes the Python API available within the `pktpy` Max external through the `api` module.
+This document describes the Python API in the `api` module, for the `pktpy` and `pktpy_ext` Max externals.
 
 ## Core Types
 
@@ -354,7 +354,7 @@ Dictionary("foo")    # Share the dictionary of [dict foo]
 - `write(filename, path)`: Save dictionary to JSON file
 
 **Debug:**
-- `dump(recurse=True, console=False)`: Print dictionary contents to Max console
+- `dump(recurse=1, console=0)`: Print the contents to the Max console, or to the system console with `console=1`. Pass 0 or 1 by position; keywords raise `TypeError`.
 
 #### Supported Value Types
 
@@ -508,7 +508,7 @@ d["string"] = "hello"
 d.dump()
 
 # Print recursively to system console
-d.dump(recurse=True, console=True)
+d.dump(1, 1)
 ```
 
 #### Ownership Notes
@@ -1396,7 +1396,7 @@ Add inlets to a live object. `owner` is its pointer, e.g. `api.this().get_pointe
 | `intin(owner, n)` | a number | the message `in<n>`, n from 1 to 9 |
 | `floatin(owner, n)` | a number | the message `ft<n>`, n from 1 to 9 |
 
-- Each returns an `api.Inlet`. `delete()` removes the inlet; `get_num()` is its `id` or `n`.
+- Each returns an [`api.Inlet`](api/Inlet.md). `delete()` removes the inlet; `get_num()` is its `id` or `n`.
 - `inlet_count(owner)` and `inlet_nth(owner, index)` query any object. An `Inlet` from `inlet_nth` cannot be deleted.
 - `pktpy` has no `in<n>` or `ft<n>` messages: use `proxy_new`. A `pktpy_ext` script defines methods `in1`, `ft1` and so on.
 - In `pktpy_ext`, set `self.inlets` for inlets the script always has. Add others after `__init__`.
@@ -1493,6 +1493,14 @@ if peak > 0:
 ```
 
 Use `read` and `write` for ranges: `peek` and `poke` lock the buffer for each sample.
+
+---
+
+### Tables, Files and Databases
+
+- [`api.Table`](api/Table.md): the values of a `[table]`
+- [`api.Path` and file functions](api/Path.md): find, read and write files in Max's search path
+- [`api.Database`, `api.DBResult`](api/Database.md): SQLite
 
 ---
 

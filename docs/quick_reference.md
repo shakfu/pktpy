@@ -1,5 +1,7 @@
 # pktpy Quick Reference
 
+A summary of the `api` module, for `pktpy` and `pktpy_ext`. Details are in `api_reference.md`.
+
 ## Import
 
 ```python
@@ -49,13 +51,13 @@ a.is_float()
 a.is_symbol()
 
 # Pythonic conversions (recommended)
-int(a)                          # Convert to int (__int__)
-float(a)                        # Convert to float (__float__)
+int(a)                          # Like int(a.value): a non-numeric symbol raises
+float(a)                        # Like float(a.value)
 str(a)                          # Convert to string (__str__)
 
 # Explicit Max conversion methods
-a.getlong()                     # Get as long (truncates float)
-a.getfloat()                    # Get as float (converts long)
+a.getlong()                     # Get as long (truncates float; 0 for a symbol)
+a.getfloat()                    # Get as float (0.0 for a symbol)
 a.getsym()                      # Get as Symbol object
 
 # Module-level conversions
@@ -130,7 +132,7 @@ d.write(filename, path)             # Save to file
 
 # Debug
 d.dump()                            # Print to console
-d.dump(recurse=True, console=False) # With options
+d.dump(1, 0)                        # recurse, console (positional only)
 
 # Nested structures
 d["sub"] = api.Dictionary()         # Nested dict
@@ -221,7 +223,7 @@ lst[-1]                             # Negative indexing
 
 # Add items
 lst.append(obj_pointer)             # Append object pointer
-lst.insertindex(index, obj_pointer) # Insert at index
+lst.insertindex(obj_pointer, index) # Insert at index
 
 # Query
 ptr = lst.getindex(index)           # Get pointer at index
@@ -248,18 +250,21 @@ lst.pointer()                       # Get raw pointer
 ```python
 # Patcher wrapper
 p = api.Patcher()
-p.wrap(patcher_pointer)
+p.wrap(api.this().get_patcher())    # The patcher of this object
 
 # Navigation
-first = p.get_firstobject()         # First box pointer
-last = p.get_lastobject()           # Last box pointer
-parent = p.get_parentpatcher()      # Parent patcher
-top = p.get_toppatcher()            # Top patcher
+first = p.get_firstobject()         # Box, or None
+last = p.get_lastobject()           # Box, or None
+box = p.find("varname")             # Box with that scripting name, or None
+parent = p.get_parentpatcher()      # Patcher, or None
+top = p.get_toppatcher()            # Patcher, or None
 
 # Object management
-box_ptr = p.newobject("gate")       # Create object
-p.deleteobj(box_ptr)                # Delete object
+box = p.newobject("gate 4")         # Create object; returns a Box
+p.deleteobj(box)                    # Delete object
 count = p.count()                   # Object count
+p.connect(src_box, 0, dst_box, 0)   # Outlet 0 to inlet 0
+p.disconnect(src_box, 0, dst_box, 0)
 
 # Properties
 title = p.get_title()               # Get title
@@ -268,8 +273,8 @@ rect = p.get_rect()                 # [x, y, w, h]
 p.set_rect(0, 0, 600, 400)          # Set rect
 
 # State
-p.set_locked(True)                  # Lock/unlock
-p.set_dirty(True)                   # Mark dirty
+p.set_locked(1)                     # 1 locks, 0 unlocks
+p.set_dirty(1)                      # Mark dirty
 
 # Query
 p.is_null()                         # Check if null
@@ -281,13 +286,62 @@ b.wrap(box_pointer)
 
 # Properties
 b.classname()                       # Get class name
-obj = b.get_object()                # Get t_object pointer
+obj = b.get_object()                # The Object in the box
+b.varname = "name"                  # Scripting name
 rect = b.get_rect()                 # [x, y, w, h]
 b.set_rect(10, 10, 100, 50)         # Set rect
 
 # Query
 b.is_null()                         # Check if null
 b.pointer()                         # Get raw pointer
+```
+
+## This Object, Sending and Timing
+
+```python
+me = api.this().get_pointer()       # This object's pointer. Raises in callbacks: save it
+
+api.send("name", 1, 2.5)            # To every [receive name]
+api.send_int(pointer, 5)            # To one object; also send_bang, send_float, ...
+
+clock = api.Clock(0, callback)      # Keep a reference
+clock.delay(100)                    # ms; clock.unset() cancels
+api.defer(me, callback, arg)        # Run later on the main thread
+
+out = self._outlets[0]              # In pktpy_ext
+now = api.clock_getftime()
+api.schedule(now + 250, out, "list", 60, 0)     # Exact time, with Overdrive on
+```
+
+## Buffers
+
+```python
+b = api.Buffer()
+b.ref_new(me, "name")               # [buffer~ name]
+samples = b.read(0, 512)            # start, count, channel=0
+b.write(samples, 0)                 # values, start, channel=0
+```
+
+## Background Work
+
+```python
+w = api.Worker("def total(xs): return sum(xs)")     # Source code: no api inside
+w.call("total", [1, 2, 3], done=on_result, error=on_error)
+```
+
+## State (pktpy_ext)
+
+```python
+def preset(self):                   # [preset] stores
+    api.preset_store(self.me, "restore", self.count)
+
+def getvalue(self):                 # [pattr] reads
+    return [self.count]
+
+def setvalue(self, count):          # [pattr] sets
+    self.count = count
+
+api.object_notify(self.me, "modified", 0)   # Tell [pattr] about a change
 ```
 
 ## Common Patterns

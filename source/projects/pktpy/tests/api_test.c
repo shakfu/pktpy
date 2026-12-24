@@ -132,6 +132,54 @@ t_max_err atom_setparse(long* ac, t_atom** av, const char* s)  // fails on "bad"
 t_max_err atom_setobj(t_atom* a, void* o) { a->a_type = A_OBJ; a->a_w.w_obj = o; return 0; }
 void* atom_getobj(const t_atom* a) { return a->a_w.w_obj; }
 
+// database: logs its queries
+t_max_err db_open(t_symbol* name, const char* path, t_database** db)
+{
+    static t_object fake;
+    *db = &fake;
+    return 0;
+}
+t_max_err db_close(t_database** db) { *db = NULL; return 0; }
+t_max_err db_query_direct(t_database* db, t_db_result** result, const char* sql)
+{
+    logf_("%s", sql);
+    return 0;
+}
+
+// files: one, in memory. Like Max, creating it keeps its contents, and reading
+// more than remains is an error.
+static struct { char data[256]; t_ptr_size eof, pos; } file;
+short path_opensysfile(const char* name, const short path, t_filehandle* fh, short perm)
+{
+    file.pos = 0;
+    *fh = (t_filehandle)&file;
+    return 0;
+}
+short path_createsysfile(const char* name, short path, t_fourcc type, t_filehandle* fh)
+{
+    return path_opensysfile(name, path, fh, 0);
+}
+t_max_err sysfile_close(t_filehandle f) { return 0; }
+t_max_err sysfile_geteof(t_filehandle f, t_ptr_size* n) { *n = file.eof; return 0; }
+t_max_err sysfile_seteof(t_filehandle f, t_ptr_size n) { file.eof = n; return 0; }
+t_max_err sysfile_getpos(t_filehandle f, t_ptr_size* n) { *n = file.pos; return 0; }
+t_max_err sysfile_setpos(t_filehandle f, t_sysfile_pos_mode mode, t_ptr_int n) { file.pos = n; return 0; }
+t_max_err sysfile_read(t_filehandle f, t_ptr_size* n, void* p)
+{
+    if (*n > file.eof - file.pos) return MAX_ERR_GENERIC;
+    memcpy(p, file.data + file.pos, *n);
+    file.pos += *n;
+    return 0;
+}
+t_max_err sysfile_write(t_filehandle f, t_ptr_size* n, const void* p)
+{
+    if (file.pos + *n > sizeof(file.data)) return MAX_ERR_GENERIC;
+    memcpy(file.data + file.pos, p, *n);
+    file.pos += *n;
+    if (file.pos > file.eof) file.eof = file.pos;
+    return 0;
+}
+
 // objects: every fake starts with its kind, so object_free can free it
 enum { K_ATOMARRAY = 1, K_DICT, K_HASHTAB, K_LINKLIST, K_BUFFER_REF, K_BOX };
 typedef struct { int kind; long n; t_atom* v; long flags; } FAtoms;
@@ -1364,6 +1412,56 @@ static const struct { const char* name; const char* code; } TESTS[] = {
  "assert 'PATH_READ_PERM' not in globals()\n"},
 {"readtextfile",
  "assert api.sysfile_readtextfile(1) == 'text'\n"},
+{"database_params",
+ "db = api.Database()\n"
+ "db.open('x')\n"
+ "fake.log()\n"
+ "def sql(*args):\n"
+ "    db.query(*args)\n"
+ "    return fake.log()\n"
+ "Q = chr(39)\n"
+ "assert sql('SELECT ?') == 'SELECT ?;'\n"
+ "assert sql('SELECT ?', None) == 'SELECT ?;'\n"
+ "assert sql('a=?AND b=?', [1, None]) == 'a= 1 AND b= NULL ;'\n"
+ "assert sql('a-?', (-1,)) == 'a- -1 ;'\n"
+ "assert sql('?', [True]) == ' 1 ;'\n"
+ "assert float(sql('?', [2.0])[:-1]) == 2.0 and 'e' in sql('?', [2.0])\n"
+ "assert float(sql('?', [0.1])[:-1]) == 0.1\n"
+ "assert sql('?', ['it' + Q + 's ?']) == ' ' + Q + 'it' + Q + Q + 's ?' + Q + ' ;'\n"
+ "assert sql('?', [bytes([0, 255])]) == ' x' + Q + '00ff' + Q + ' ;'\n"
+ "quoted = Q + '?' + Q + Q + '?' + Q + ' \"?\" `?` [?] /* ? */ -- ?\\n'\n"
+ "assert sql(quoted + '?', [5]) == quoted + ' 5 ;'\n"
+ "assert sql(quoted, []) == quoted + ';'\n"
+ "assert sql(Q + '?', []) == Q + '?;'\n"
+ "assert raises(ValueError, db.query, '?', [])\n"
+ "assert raises(ValueError, db.query, '?', [1, 2])\n"
+ "assert raises(ValueError, db.query, '?1', [1])\n"
+ "assert raises(ValueError, db.query, '?', [float('inf')])\n"
+ "assert raises(ValueError, db.query, '?', ['a' + chr(0)])\n"
+ "assert raises(TypeError, db.query, '?', [[1]])\n"
+ "assert raises(TypeError, db.query, '?', 'a')\n"
+ "assert fake.log() == ''\n"},
+{"sysfile_data",
+ "fh = api.path_createsysfile('f', 1, 'TEXT')\n"
+ "assert api.sysfile_write(fh, 'a longer text') == 13\n"
+ "fh = api.path_createsysfile('f', 1, 'TEXT')\n"
+ "assert api.sysfile_geteof(fh) == 0\n"
+ "data = bytes([97, 0, 195, 169, 255])\n"
+ "assert api.sysfile_write(fh, data) == 5\n"
+ "assert api.sysfile_write(fh, '') == 0\n"
+ "assert raises(TypeError, api.sysfile_write, fh, 1)\n"
+ "api.sysfile_setpos(fh, 0, api.SYSFILE_FROMSTART)\n"
+ "assert api.sysfile_readbytes(fh, 1000) == data\n"
+ "assert api.sysfile_readbytes(fh, 1) == b''\n"
+ "assert api.sysfile_read(fh, 1) == ''\n"
+ "api.sysfile_setpos(fh, 0, api.SYSFILE_FROMSTART)\n"
+ "assert raises(ValueError, api.sysfile_read, fh, 3)\n"
+ "assert raises(ValueError, api.sysfile_read, fh, 5)\n"
+ "assert raises(ValueError, api.sysfile_read, fh, -1)\n"
+ "assert api.sysfile_getpos(fh) == 0\n"
+ "s = api.sysfile_read(fh, 4)\n"
+ "assert len(s) == 3 and s[1] == chr(0) and s[2] == chr(233)\n"
+ "assert raises(ValueError, api.sysfile_read, fh, 1)\n"},
 {"external",
  "e = api.External(fake.box())\n"
  "assert e.get_outlet_middle() == 0x101 and e.get_outlet_right() == 0x102\n"

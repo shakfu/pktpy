@@ -13,7 +13,7 @@ Four Max externals. All `pktpy` objects share one pocketpy interpreter and one `
 | `pktpy_code` | Code editor box that sends `exec` / `eval` to a `pktpy` |
 | `pktpy_repl` | Interactive Python console linked to a `pktpy` |
 
-The `api` module exposes the Max API to Python: posting, atoms, dictionaries, buffers, patchers, presets, `pattr` values, `Clock`, `schedule`, `Worker` and more. See `docs/API_REFERENCE.md`.
+The `api` module exposes the Max API to Python: posting, atoms, dictionaries, buffers, patchers, presets, `pattr` values, `Clock`, `schedule`, `Worker` and more. See `docs/api_reference.md`.
 
 ## Usage in Max
 
@@ -103,7 +103,7 @@ worker = api.Worker("def total(xs): return sum(xs)")
 worker.call("total", [1, 2, 3], done=lambda n: api.post(str(n)))
 ```
 
-Each has limits; see "Timed Output" and "Threads" in `docs/API_REFERENCE.md`.
+Each has limits; see "Timed Output" and "Threads" in `docs/api_reference.md`.
 
 ## Building
 

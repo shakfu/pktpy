@@ -261,7 +261,7 @@ This directory contains several example scripts demonstrating different features
 - `[pktpy_ext script.py @thread scheduler]`: with Overdrive on, answers messages and clocks without waiting for the main thread.
 - `api.Worker`: runs a long computation in the background.
 
-See "Threads" in `docs/API_REFERENCE.md` for the limits of each.
+See "Threads" in `docs/api_reference.md` for the limits of each.
 
 ## API Module Reference
 
@@ -295,7 +295,7 @@ The `api` module provides extensive Max API bindings including:
 - **Messaging**: Send messages between objects
 - **And more...**
 
-> For complete API documentation, see `source/projects/pktpy/pktpy_api.h`
+> For complete API documentation, see `docs/api_reference.md`
 
 ## Live Coding & Development
 
@@ -467,8 +467,7 @@ For most Max/MSP use cases (data processing, algorithmic composition, control lo
 
 ## Resources
 
-- **Full API Reference**: `source/projects/pktpy/pktpy_api.h`
-- **Implementation Details**: `docs/pktpy_ext-implementation-summary.md`
+- **API Reference**: `docs/api_reference.md`; summary in `docs/quick_reference.md`
 - **pocketpy Documentation**: [https://pocketpy.dev](https://pocketpy.dev)
 
 ## Contributing

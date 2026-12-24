@@ -1,6 +1,6 @@
 # SysMutex API Wrapper
 
-`api.SysMutex` wraps a Max mutex (`t_systhread_mutex`), in `api_systhread.h`. For background computation use `api.Worker`; see "Threads" in `docs/API_REFERENCE.md`.
+`api.SysMutex` wraps a Max mutex (`t_systhread_mutex`), in `api_systhread.h`. For background computation use `api.Worker`; see "Threads" in `docs/api_reference.md`.
 
 ## Warnings
 

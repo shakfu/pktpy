@@ -6,6 +6,9 @@
 
 #include "api_common.h"
 #include "ext_database.h"
+#include <math.h>
+#include <stdlib.h>
+#include <string.h>
 
 // ----------------------------------------------------------------------------
 // Database wrapper - SQLite database access from Python
@@ -134,11 +137,134 @@ static bool Database_close(int argc, py_Ref argv) {
     return true;
 }
 
-// Method: query(sql) -> DBResult
-// Execute a SQL query
+// Max cannot bind values, so query() writes them into the SQL as literals.
+typedef struct {
+    char* data;
+    size_t size;
+    size_t capacity;
+} SqlText;
+
+static bool sql_put(SqlText* out, const char* data, size_t size) {
+    if (out->size + size + 1 > out->capacity) {
+        size_t capacity = (out->size + size + 1) * 2;
+        char* grown = realloc(out->data, capacity);
+        if (!grown) {
+            return RuntimeError("out of memory");
+        }
+        out->data = grown;
+        out->capacity = capacity;
+    }
+    memcpy(out->data + out->size, data, size);
+    out->size += size;
+    out->data[out->size] = '\0';
+    return true;
+}
+
+// Write `value` as a literal. The spaces keep `a-?` with -1 from becoming the
+// comment `a--1`.
+static bool sql_put_value(SqlText* out, py_Ref value) {
+    char buf[48];
+    if (py_isnone(value)) {
+        return sql_put(out, " NULL ", 6);
+    }
+    if (py_isbool(value) || py_isint(value)) {
+        py_i64 n = py_isbool(value) ? py_tobool(value) : py_toint(value);
+        return sql_put(out, buf, snprintf(buf, sizeof(buf), " %lld ", (long long)n));
+    }
+    if (py_isfloat(value)) {
+        double x = py_tofloat(value);
+        if (!isfinite(x)) {
+            return ValueError("cannot store inf or nan");
+        }
+        // The exponent makes SQLite read a whole number as REAL.
+        return sql_put(out, buf, snprintf(buf, sizeof(buf), " %.16e ", x));
+    }
+    int size;
+    if (py_isstr(value)) {
+        const char* text = py_tostrn(value, &size);
+        if (memchr(text, '\0', size)) {
+            return ValueError("str contains a zero byte; pass bytes");
+        }
+        bool ok = sql_put(out, " '", 2);
+        for (int i = 0; ok && i < size; i++) {
+            ok = sql_put(out, text[i] == '\'' ? "''" : text + i, text[i] == '\'' ? 2 : 1);
+        }
+        return ok && sql_put(out, "' ", 2);
+    }
+    if (py_istype(value, tp_bytes)) {
+        const unsigned char* data = py_tobytes(value, &size);
+        bool ok = sql_put(out, " x'", 3);
+        for (int i = 0; ok && i < size; i++) {
+            ok = sql_put(out, buf, snprintf(buf, sizeof(buf), "%02x", data[i]));
+        }
+        return ok && sql_put(out, "' ", 2);
+    }
+    return TypeError("query() values must be None, bool, int, float, str or bytes, got '%t'",
+                     py_typeof(value));
+}
+
+// End of the quoted name, string or comment at p, or p if none starts there.
+static const char* sql_skip(const char* p) {
+    const char* end = NULL;
+    if (*p == '\'' || *p == '"' || *p == '`') {
+        end = strchr(p + 1, *p);
+    } else if (*p == '[') {
+        end = strchr(p, ']');
+    } else if (p[0] == '-' && p[1] == '-') {
+        end = strchr(p, '\n');
+    } else if (p[0] == '/' && p[1] == '*') {
+        end = strstr(p + 2, "*/");
+        end = end ? end + 1 : NULL;
+    } else {
+        return p;
+    }
+    return end ? end + 1 : p + strlen(p);
+}
+
+// Copy `sql` to `out` with each ? replaced by the next of `params`.
+static bool sql_fill(SqlText* out, const char* sql, py_Ref params) {
+    bool is_list = py_islist(params);
+    if (!is_list && !py_istuple(params)) {
+        return TypeError("query() values must be in a list or tuple");
+    }
+    py_Ref values = is_list ? py_list_data(params) : py_tuple_data(params);
+    int count = is_list ? py_list_len(params) : py_tuple_len(params);
+    int used = 0;
+
+    for (const char* p = sql; *p;) {
+        const char* end = sql_skip(p);
+        if (end == p && *p == '?') {
+            if (p[1] >= '0' && p[1] <= '9') {
+                return ValueError("numbered placeholders are not supported; use ?");
+            }
+            if (used < count && !sql_put_value(out, &values[used])) {
+                return false;
+            }
+            used++;
+            p++;
+            continue;
+        }
+        if (end == p) {
+            end++;
+        }
+        if (!sql_put(out, p, end - p)) {
+            return false;
+        }
+        p = end;
+    }
+    if (used != count) {
+        return ValueError("query() has %d placeholders but %d values", used, count);
+    }
+    return true;
+}
+
+// Method: query(sql, params=None) -> DBResult
+// Execute a SQL query; each ? outside quotes takes the next of params
 static bool Database_query(int argc, py_Ref argv) {
     API_MAIN_THREAD_ONLY();
-    PY_CHECK_ARGC(2);
+    if (argc < 2 || argc > 3) {
+        return TypeError("query() takes 1-2 arguments, got %d", argc - 1);
+    }
     DatabaseObject* self = py_touserdata(py_arg(0));
     PY_CHECK_ARG_TYPE(1, tp_str);
 
@@ -149,7 +275,17 @@ static bool Database_query(int argc, py_Ref argv) {
     const char* sql = py_tostr(py_arg(1));
     t_db_result* result = NULL;
 
+    SqlText filled = {0};
+    if (argc == 3 && !py_isnone(py_arg(2))) {
+        if (!sql_fill(&filled, sql, py_arg(2))) {
+            free(filled.data);
+            return false;
+        }
+        sql = filled.data ? filled.data : "";
+    }
+
     t_max_err err = db_query_direct(self->db, &result, sql);
+    free(filled.data);
 
     if (err != MAX_ERR_NONE) {
         return RuntimeError("Query failed");

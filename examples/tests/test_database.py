@@ -95,3 +95,20 @@ def test_database_result_clear():
     assert len(r) == 0
     db.transaction_flush()
     db.close()
+
+
+def test_database_params():
+    db = new_db("apitest_db9")
+    text = "it's 100% \"?\" -- " + chr(233)
+    db.query("INSERT INTO notes (title, value) VALUES (?, ?)", [text, 0.1])
+    r = db.query("SELECT title, value FROM notes WHERE title = ?", [text])
+    assert len(r) == 1 and r.get_string(0, 0) == text
+    assert float(r.get_string(0, 1)) == 0.1
+    attack = "x' OR '1'='1"
+    assert len(db.query("SELECT * FROM notes WHERE title = ?", (attack,))) == 0
+    r = db.query("SELECT typeof(?), typeof(?), typeof(?), hex(?), 5-?",
+                 [None, 2.0, 2, bytes([0, 255]), -1])
+    assert r.get_record(0) == ["null", "real", "integer", "00FF", "6"], str(r.get_record(0))
+    big = -9223372036854775807 - 1
+    assert db.query("SELECT ?", [big]).get_string(0, 0) == str(big)
+    db.close()

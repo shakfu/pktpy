@@ -119,7 +119,7 @@ api.send_message(obj_ptr, "list", aa)
 
 ## Preset Functions
 
-See "Presets" in `docs/API_REFERENCE.md`.
+See "Presets" in `docs/api_reference.md`.
 
 ## Common Use Cases
 

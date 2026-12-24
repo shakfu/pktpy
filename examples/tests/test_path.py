@@ -86,3 +86,38 @@ def test_path_deletefile():
     write_tmp("x")
     api.path_deletefile(TMP, folder())
     assert raises(RuntimeError, api.path_opensysfile, TMP, folder(), api.PATH_READ_PERM)
+
+
+def test_path_create_empties_file():
+    write_tmp("a longer text")
+    write_tmp("short")
+    fh = api.path_opensysfile(TMP, folder(), api.PATH_READ_PERM)
+    assert api.sysfile_geteof(fh) == 5
+    api.path_closesysfile(fh)
+
+
+def test_sysfile_read_in_parts():
+    write_tmp("0123456789")
+    fh = api.path_opensysfile(TMP, folder(), api.PATH_READ_PERM)
+    parts = []
+    while True:
+        part = api.sysfile_read(fh, 4)
+        if not part:
+            break
+        parts.append(part)
+    assert parts == ["0123", "4567", "89"]
+    assert api.sysfile_readbytes(fh, 4) == b""
+    assert raises(ValueError, api.sysfile_read, fh, -1)
+    api.path_closesysfile(fh)
+
+
+def test_sysfile_binary():
+    data = bytes(list(range(256)))
+    write_tmp(data)
+    fh = api.path_opensysfile(TMP, folder(), api.PATH_READ_PERM)
+    assert api.sysfile_readbytes(fh, 1000) == data
+    api.sysfile_setpos(fh, 0, api.SYSFILE_FROMSTART)
+    assert raises(ValueError, api.sysfile_read, fh, 256)
+    assert api.sysfile_getpos(fh) == 0
+    assert api.sysfile_read(fh, 3) == chr(0) + chr(1) + chr(2)
+    api.path_closesysfile(fh)
