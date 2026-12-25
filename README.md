@@ -214,7 +214,9 @@ class Line:
 ```
 
 - `clocking.Metro` works out each step 100 ms early, and Max's scheduler sends it on time. Turn on Options > Overdrive.
+
 - With `transport=api.ITM()`, it follows Max's transport.
+
 - `_clocking`, `_sequencer` and `_music` are the same modules in C: `import _clocking as clocking`. They are usually 3 to 20 times faster, but with the default lookahead they do not play more evenly. [`docs/dev/modules_in_c.md`](docs/dev/modules_in_c.md) has the measurements.
 
 "Built-in Modules" in `docs/api_reference.md` describes all functions.
