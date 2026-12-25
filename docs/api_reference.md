@@ -2,6 +2,8 @@
 
 This document describes the Python API in the `api` module, for the `pktpy` and `pktpy_ext` Max externals.
 
+The module is read-only: `api.x = 1` and `del api.post` raise `AttributeError`, because all objects in an interpreter share it.
+
 ## Core Types
 
 ### api.Symbol
@@ -1468,7 +1470,7 @@ Give the object a scripting name, then use `[pattr @bindto <name>]` or `[autopat
 - When the script itself changes the value, report it: `api.object_notify(self.me, "modified", 0)`. `self.me` is `api.this().get_pointer()`, saved in `__init__`. Otherwise `[pattr]` sees the change only when it next reads the value.
 - Reloading the script resets the value to the one `__init__` sets, and `[pattr]` follows.
 - With `@thread main`, a read from the scheduler thread gets the last value read on the main thread.
-- `[pktpy]` has no value: its objects share one set of globals. Use `@onpreset`.
+- `[pktpy]` has no value. Use `@onpreset`.
 
 ---
 
@@ -1564,7 +1566,7 @@ Each option uses a separate interpreter, except `api.schedule`. Interpreters sha
 `[pktpy_ext script.py @thread scheduler]` runs the script on the thread that delivers the message. With Overdrive on, a `metro` or MIDI message runs the script at once, on the scheduler thread. `api.Clock` callbacks also run there. The default, `@thread main`, defers such messages to the main thread. With Overdrive off, the attribute does not improve timing. See `examples/pktpy_ext/arpeggiator.py`.
 
 - The attribute is fixed when the object is created.
-- All scheduler objects share one interpreter and its globals. `@thread main` objects use another.
+- All scheduler objects share one interpreter. `@thread main` objects use another, so `@namespace` does not connect the two.
 - One script runs at a time in that interpreter. A slow method, or loading a script, delays the others.
 - Garbage collection also delays them: about 2 ms with a list of 200,000 rows. Keep large data out of these scripts.
 - Calls for patchers, boxes, patch cords, files, databases and inlets raise `RuntimeError` on the scheduler thread. Use `api.defer`. The deferred function holds the interpreter while it runs, so keep it short.

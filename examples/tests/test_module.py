@@ -26,6 +26,13 @@ def test_exit_raises():
     assert raises(SystemExit, exit, 2)
 
 
+def test_api_read_only():
+    """Every object shares api, so none can change it"""
+    assert raises(AttributeError, setattr, api, "foo", 1)
+    assert raises(AttributeError, delattr, api, "post")
+    assert not hasattr(api, "foo")
+
+
 def test_gensym():
     s = api.gensym("abc")
     assert s == api.Symbol("abc") and s == "abc"

@@ -75,10 +75,10 @@
 					"patching_rect": [
 						60,
 						130,
-						150,
+						270,
 						22
 					],
-					"text": "pktpy_ext ext_tests.py",
+					"text": "pktpy_ext ext_tests.py @namespace apitest",
 					"outlettype": [
 						"",
 						""

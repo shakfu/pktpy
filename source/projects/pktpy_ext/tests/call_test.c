@@ -1,6 +1,7 @@
 // call_test.c: call.c against pocketpy, without Max.
 
 #include "call.h"
+#include "object_module.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -75,17 +76,28 @@ static void test_getvalue(void)
     CHECK(pktpy_ext_getvalue("n", 0, v, &count, fake_sym) == PKTPY_EXT_MISSING && count == 0);
 }
 
-// True if the script ran and its class is named `name` (NULL: it has none).
-static int loads(const char* code, const char* name)
+// True if the script ran in `mod` and its class is named `name` (NULL: it has none).
+static int loads_in(py_GlobalRef mod, const char* code, const char* name)
 {
     py_StackRef sp = py_peek(0);
-    if (!pktpy_ext_exec(code, "<script>") || py_peek(0) != sp || py_checkexc()) {
+    if (!pktpy_ext_exec(code, "<script>", mod) || py_peek(0) != sp || py_checkexc()) {
         return 0;
     }
     if (py_isnil(py_retval())) {
         return name == NULL;
     }
     return name != NULL && strcmp(py_tpname(py_totype(py_retval())), name) == 0;
+}
+
+// True if the Python expression evaluates to True in `mod`.
+static int true_in(py_GlobalRef mod, const char* expr)
+{
+    if (!py_eval(expr, mod)) {
+        py_printexc();
+        py_clearexc(NULL);
+        return 0;
+    }
+    return py_tobool(py_retval());
 }
 
 static char* import_marked(const char* path, int* size)
@@ -106,33 +118,49 @@ static char* import_marked(const char* path, int* size)
 
 static void test_exec(void)
 {
-    // As api.external.
+    // As api.external, which every script can reach and which sets a name in
+    // __main__, not in the caller's module.
     CHECK(py_exec("def external(cls):\n"
                   "    global __pktpy_ext_external_class__\n"
                   "    __pktpy_ext_external_class__ = cls\n"
-                  "    return cls\n", "<test>", EXEC_MODE, NULL));
+                  "    return cls\n"
+                  "import builtins\n"
+                  "builtins.external = external\n", "<test>", EXEC_MODE, NULL));
     const char* a = "@external\nclass A: pass\n";
     const char* named = "class External:\n    tag = 1\n";
+    py_GlobalRef one = object_module_take(NULL);
+    py_GlobalRef two = object_module_take(NULL);
 
-    CHECK(loads("x = 1\n", NULL));
-    CHECK(loads(a, "A"));
-    CHECK(loads(named, "External"));  // was A
-    CHECK(loads("x = 1\n", NULL));    // was A
-    CHECK(loads(a, "A"));             // not the older External
-    CHECK(py_true("External.tag == 1"));  // other scripts keep their global
+    CHECK(loads_in(one, "x = 1\n", NULL));
+    CHECK(loads_in(one, a, "A"));
+    CHECK(loads_in(one, named, "External"));  // was A
+    CHECK(loads_in(one, "x = 1\n", NULL));    // was A
+    CHECK(loads_in(one, a, "A"));             // not the older External
+    CHECK(true_in(one, "External.tag == 1"));  // the script's globals are kept
 
     // A script that raises: cleared, globals restored.
     py_StackRef sp = py_peek(0);
-    CHECK(!pktpy_ext_exec("1 / 0\n", "<script>"));
+    CHECK(!pktpy_ext_exec("1 / 0\n", "<script>", one));
     CHECK(py_peek(0) == sp && !py_checkexc());
-    CHECK(py_true("External.tag == 1 and __pktpy_ext_external_class__ is A"));
+    CHECK(true_in(one, "External.tag == 1"));
+    CHECK(py_true("__pktpy_ext_external_class__.__name__ == 'A'"));
+
+    // Another object: same names, neither script changes the other's.
+    CHECK(loads_in(two, "def helper(): return 'two'\n"
+                        "class External:\n"
+                        "    def f(self): return helper()\n", "External"));
+    CHECK(loads_in(one, "def helper(): return 'one'\n", NULL));
+    CHECK(true_in(two, "External().f() == 'two'"));
+    CHECK(true_in(one, "External.tag == 1 and helper() == 'one'"));
+    CHECK(true_in(two, "'x' not in globals() and 'A' not in globals()"));
 
     // A class marked in a module, which runs only on the first import.
     py_callbacks()->importfile = import_marked;
-    CHECK(loads("from marked import Imported\n", "Imported"));
-    CHECK(loads("from marked import Imported\n", "Imported"));
-    CHECK(loads(named, "External"));
-    CHECK(loads("from marked import Imported\n", "Imported"));
+    CHECK(loads_in(one, "from marked import Imported\n", "Imported"));
+    CHECK(loads_in(one, "from marked import Imported\n", "Imported"));
+    CHECK(loads_in(two, "from marked import Imported\n", "Imported"));
+    CHECK(loads_in(one, named, "External"));
+    CHECK(loads_in(one, "from marked import Imported\n", "Imported"));
 }
 
 int main(void)

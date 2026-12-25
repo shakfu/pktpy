@@ -61,7 +61,7 @@ def ask_status(name):
     text = make_box("sprintf symout BENCH_STATUS.update({'" + name + "':%ld})")
     to = make_box("prepend exec")
     PATCHER.connect(box, 1, text, 0)
-    chain(text, to, make_box("pktpy"))
+    chain(text, to, make_box("pktpy @namespace apitest"))
     api.send_bang(pointer(box))
 
 
@@ -130,7 +130,7 @@ def test_timing():
         chain(metro, split, first)
         PATCHER.connect(split, 1, ticks[name][0], 0)
         chain(last, hits[name][0])
-    ahead = make_box("pktpy")
+    ahead = make_box("pktpy @namespace apitest")
     hits["api.schedule"] = recorder()
     chain(ahead, hits["api.schedule"][0])
     api.send_anything(pointer(ahead), "exec", "BENCH_OUT.wrap(api.this().get_outlet_left())")

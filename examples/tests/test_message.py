@@ -1,6 +1,6 @@
 """
 Test the message functions. The receivers are a table and a second pktpy, which
-runs what it receives in this interpreter. test_ext.py checks int, float, list
+runs what it receives in the namespace of these tests. test_ext.py checks int, float, list
 and anything, with a receiver that records them.
 """
 
@@ -10,7 +10,7 @@ received = []
 
 
 def new_pktpy():
-    return make_box("pktpy @name apitest_receiver").get_object().pointer()
+    return make_box("pktpy @name apitest_receiver @namespace apitest").get_object().pointer()
 
 
 def in_pktpy():

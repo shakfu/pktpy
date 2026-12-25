@@ -79,10 +79,10 @@
 					"patching_rect": [
 						235,
 						38,
-						50,
+						168,
 						22
 					],
-					"text": "pktpy",
+					"text": "pktpy @namespace api_demo",
 					"outlettype": [
 						"",
 						"bang",
@@ -97,7 +97,7 @@
 					"numinlets": 1,
 					"numoutlets": 0,
 					"patching_rect": [
-						295,
+						413,
 						39,
 						320,
 						20
@@ -184,10 +184,10 @@
 					"patching_rect": [
 						20,
 						184,
-						50,
+						168,
 						22
 					],
-					"text": "pktpy",
+					"text": "pktpy @namespace api_demo",
 					"outlettype": [
 						"",
 						"bang",
@@ -273,10 +273,10 @@
 					"patching_rect": [
 						280,
 						184,
-						50,
+						168,
 						22
 					],
-					"text": "pktpy",
+					"text": "pktpy @namespace api_demo",
 					"outlettype": [
 						"",
 						"bang",
@@ -291,7 +291,7 @@
 					"numinlets": 1,
 					"numoutlets": 1,
 					"patching_rect": [
-						340,
+						458,
 						184,
 						75,
 						22
@@ -456,10 +456,10 @@
 					"patching_rect": [
 						540,
 						184,
-						50,
+						168,
 						22
 					],
-					"text": "pktpy",
+					"text": "pktpy @namespace api_demo",
 					"outlettype": [
 						"",
 						"bang",
@@ -474,7 +474,7 @@
 					"numinlets": 1,
 					"numoutlets": 1,
 					"patching_rect": [
-						600,
+						718,
 						184,
 						75,
 						22
@@ -623,10 +623,10 @@
 					"patching_rect": [
 						20,
 						424,
-						50,
+						168,
 						22
 					],
-					"text": "pktpy",
+					"text": "pktpy @namespace api_demo",
 					"outlettype": [
 						"",
 						"bang",
@@ -749,10 +749,10 @@
 					"patching_rect": [
 						280,
 						424,
-						50,
+						168,
 						22
 					],
-					"text": "pktpy",
+					"text": "pktpy @namespace api_demo",
 					"outlettype": [
 						"",
 						"bang",
@@ -767,7 +767,7 @@
 					"numinlets": 1,
 					"numoutlets": 1,
 					"patching_rect": [
-						340,
+						458,
 						424,
 						75,
 						22
@@ -908,10 +908,10 @@
 					"patching_rect": [
 						540,
 						424,
-						50,
+						168,
 						22
 					],
-					"text": "pktpy",
+					"text": "pktpy @namespace api_demo",
 					"outlettype": [
 						"",
 						"bang",
@@ -1068,10 +1068,10 @@
 					"patching_rect": [
 						20,
 						681,
-						50,
+						168,
 						22
 					],
-					"text": "pktpy",
+					"text": "pktpy @namespace api_demo",
 					"outlettype": [
 						"",
 						"bang",
@@ -1086,7 +1086,7 @@
 					"numinlets": 1,
 					"numoutlets": 1,
 					"patching_rect": [
-						80,
+						198,
 						681,
 						75,
 						22
@@ -1211,10 +1211,10 @@
 					"patching_rect": [
 						280,
 						681,
-						50,
+						168,
 						22
 					],
-					"text": "pktpy",
+					"text": "pktpy @namespace api_demo",
 					"outlettype": [
 						"",
 						"bang",
@@ -1229,7 +1229,7 @@
 					"numinlets": 1,
 					"numoutlets": 1,
 					"patching_rect": [
-						340,
+						458,
 						681,
 						75,
 						22

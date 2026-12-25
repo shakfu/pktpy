@@ -18,6 +18,9 @@ static int failures = 0;
         }                                                                 \
     } while (0)
 
+static py_GlobalRef module = NULL;
+py_GlobalRef pktpy_module(t_object* x) { return module; }
+
 // Output of one call, per kind.
 typedef struct {
     char text[5][4096];
@@ -63,6 +66,7 @@ int main(void)
     py_initialize();
     py_callbacks()->print = host_print;
     capture c;
+    module = py_newmodule("a");
 
     CHECK((long)(intptr_t)pktpy_repl_abi(NULL) == PY_REPL_ABI);
     CHECK((long)(intptr_t)pktpy_repl_interrupt(NULL) == -1);
@@ -128,6 +132,14 @@ int main(void)
     CHECK(names("", &c) == 0);
     CHECK(names("ma", &c) >= 2); // the support module loads once
     CHECK(strstr(c.text[PY_REPL_NAME], "math ") != NULL);
+
+    // another object: neither its names nor its last value are shared
+    CHECK(run("7", &c) == PY_REPL_OK);
+    module = py_newmodule("b");
+    CHECK(names("my", &c) == 0);
+    CHECK(run("my_var", &c) == PY_REPL_EXCEPTION);
+    CHECK(strstr(c.text[PY_REPL_TRACEBACK], "NameError") != NULL);
+    CHECK(run("_", &c) == PY_REPL_EXCEPTION);
 
     py_finalize();
     if (failures) {

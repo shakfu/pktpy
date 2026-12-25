@@ -46,7 +46,7 @@
 						600,
 						20
 					],
-					"text": "Each pktpy calls one function from the script. All pktpy objects share one Python __main__.",
+					"text": "Each pktpy calls one function from the script. @namespace notes: they share their global names.",
 					"linecount": 1
 				}
 			},
@@ -95,10 +95,10 @@
 					"patching_rect": [
 						265,
 						62,
-						50,
+						150,
 						22
 					],
-					"text": "pktpy",
+					"text": "pktpy @namespace notes",
 					"outlettype": [
 						"",
 						"bang",
@@ -113,7 +113,7 @@
 					"numinlets": 1,
 					"numoutlets": 0,
 					"patching_rect": [
-						325,
+						425,
 						63,
 						310,
 						20
@@ -169,10 +169,10 @@
 					"patching_rect": [
 						20,
 						162,
-						110,
+						216,
 						22
 					],
-					"text": "pktpy @call snap",
+					"text": "pktpy @namespace notes @call snap",
 					"outlettype": [
 						"",
 						"bang",
@@ -276,10 +276,10 @@
 					"patching_rect": [
 						20,
 						290,
-						50,
+						150,
 						22
 					],
-					"text": "pktpy",
+					"text": "pktpy @namespace notes",
 					"outlettype": [
 						"",
 						"bang",
@@ -294,7 +294,7 @@
 					"numinlets": 1,
 					"numoutlets": 0,
 					"patching_rect": [
-						76,
+						180,
 						291,
 						110,
 						20
@@ -383,10 +383,10 @@
 					"patching_rect": [
 						260,
 						162,
-						120,
+						228,
 						22
 					],
-					"text": "pktpy @call soften",
+					"text": "pktpy @namespace notes @call soften",
 					"outlettype": [
 						"",
 						"bang",
@@ -508,10 +508,10 @@
 					"patching_rect": [
 						510,
 						162,
-						130,
+						234,
 						22
 					],
-					"text": "pktpy @call average",
+					"text": "pktpy @namespace notes @call average",
 					"outlettype": [
 						"",
 						"bang",

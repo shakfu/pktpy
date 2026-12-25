@@ -112,10 +112,10 @@
 					"patching_rect": [
 						20,
 						195,
-						130,
+						246,
 						22
 					],
-					"text": "pktpy @name apitest",
+					"text": "pktpy @name apitest @namespace apitest",
 					"outlettype": [
 						"",
 						"bang",

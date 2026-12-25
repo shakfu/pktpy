@@ -19,13 +19,16 @@ int pktpy_seq_to_atoms(py_Ref seq, t_atom* atoms, int n, t_symbol* (*sym)(const 
 // NULL if argc is 0 or an atom is not an int, float or symbol.
 char* pktpy_atoms_to_code(long argc, const t_atom* argv);
 
+// Whether the first atom is an assignment operator, such as = or +=.
+bool pktpy_starts_with_assignment(long argc, const t_atom* argv);
+
 // Whether there are atoms and all are ints or floats.
 bool pktpy_all_numbers(long argc, const t_atom* argv);
 
-// Call the function that the expression `func` names in __main__, with one
-// argument per atom: ints and floats, at most PKTPY_MAX_CALL_ARGS. Returns false
+// Call the function that the expression `func` names in `module` (NULL:
+// __main__), with one argument per atom: ints and floats, at most PKTPY_MAX_CALL_ARGS. Returns false
 // with an exception set; the result is in py_retval().
 #define PKTPY_MAX_CALL_ARGS 1024
-bool pktpy_call_numbers(const char* func, long argc, const t_atom* argv);
+bool pktpy_call_numbers(const char* func, long argc, const t_atom* argv, py_Ref module);
 
 #endif

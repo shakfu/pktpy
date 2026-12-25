@@ -17,7 +17,7 @@ def listen(box, outlet=0):
     PATCHER.connect(box, outlet, to_text, 0)
     PATCHER.connect(to_text, 0, fmt, 0)
     PATCHER.connect(fmt, 0, sink, 0)
-    PATCHER.connect(sink, 0, make_box("pktpy"), 0)
+    PATCHER.connect(sink, 0, make_box("pktpy @namespace apitest"), 0)
 
 
 def values(text):

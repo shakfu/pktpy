@@ -22,7 +22,7 @@ def client(attrs, script="thread_client.py"):
     PATCHER.connect(box, 0, to_text, 0)
     PATCHER.connect(to_text, 0, fmt, 0)
     PATCHER.connect(fmt, 0, sink, 0)
-    main = make_box("pktpy")
+    main = make_box("pktpy @namespace apitest")
     PATCHER.connect(sink, 0, main, 0)
     THREAD_GOT.clear()
     return box, box.get_object().pointer()
@@ -50,9 +50,10 @@ def test_thread_attribute():
 
 
 def test_thread_globals_are_separate():
-    a, pa = client("@thread scheduler")
-    b, pb = client("@thread scheduler")
-    c, pc = client("")
+    """A shared namespace does not cross interpreters"""
+    a, pa = client("@thread scheduler @namespace thread_test")
+    b, pb = client("@thread scheduler @namespace thread_test")
+    c, pc = client("@namespace thread_test")
     api.send_anything(pa, "setname", "sched")
     api.send_anything(pc, "setname", "main")
     api.send_anything(pb, "getname")

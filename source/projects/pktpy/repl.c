@@ -60,6 +60,9 @@ static const char* REPL_SUPPORT_MODULE =
 // The sink of the active repl_run; NULL outside one.
 static py_repl_sink* s_sink = NULL;
 
+// The module it runs in.
+static py_GlobalRef s_module = NULL;
+
 static void repl_say(py_repl_sink* sink, long kind, const char* text)
 {
     sink->emit(sink->ctx, kind, text, (long)strlen(text));
@@ -84,7 +87,7 @@ static bool repl_display(py_Ref val)
     if (py_isnone(val)) {
         return true;
     }
-    py_setdict(py_getmodule("builtins"), py_name("_"), val);
+    py_setdict(s_module, py_name("_"), val);
     if (!py_repr(val)) {
         return false;
     }
@@ -112,7 +115,7 @@ void* pktpy_repl_abi(t_object* x)
 }
 
 /**
- * @brief A_CANT repl_run: run `code` in __main__; echo expression values.
+ * @brief A_CANT repl_run: run `code` in the module of x; echo expression values.
  *
  * @return PY_REPL_OK, _EXCEPTION, _BUSY or _REFUSED
  */
@@ -130,10 +133,11 @@ void* pktpy_repl_run(t_object* x, const char* code, py_repl_sink* sink)
     cb->print = repl_print;
     cb->displayhook = repl_display;
     s_sink = sink;
+    s_module = pktpy_module(x);
 
     long status = PY_REPL_OK;
     py_StackRef p0 = py_peek(0);
-    if (!py_exec(code, REPL_FILENAME, SINGLE_MODE, NULL)) {
+    if (!py_exec(code, REPL_FILENAME, SINGLE_MODE, s_module)) {
         char* msg = repl_takeexc(p0);
         if (msg) {
             repl_say(sink, PY_REPL_TRACEBACK, msg);
@@ -144,6 +148,7 @@ void* pktpy_repl_run(t_object* x, const char* code, py_repl_sink* sink)
     }
 
     s_sink = NULL;
+    s_module = NULL;
     cb->print = saved_print;
     cb->displayhook = saved_display;
     return REPL_RET(status);
@@ -236,7 +241,7 @@ void* pktpy_repl_complete(t_object* x, const char* code)
 }
 
 /**
- * @brief A_CANT repl_names: emit completions of `text` in __main__ as PY_REPL_NAME.
+ * @brief A_CANT repl_names: emit completions of `text` in the module of x as PY_REPL_NAME.
  *
  * @return the number of names emitted
  */
@@ -256,7 +261,7 @@ void* pktpy_repl_names(t_object* x, const char* text, py_repl_sink* sink)
         }
     }
     py_newstr(py_emplacedict(mod, py_name("_text")), text);
-    py_setdict(mod, py_name("_ns"), py_getmodule("__main__"));
+    py_setdict(mod, py_name("_ns"), pktpy_module(x));
     if (!py_eval("names(_text, _ns)", mod)) {
         py_printexc();
         py_clearexc(p0);

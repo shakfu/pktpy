@@ -99,11 +99,30 @@ static void test_atoms_to_code(void)
     CHECK(pktpy_atoms_to_code(2, a) == NULL);
 }
 
+static void test_starts_with_assignment(void)
+{
+    nsyms = 0;
+    t_atom a[2] = {sym_atom("="), long_atom(1)};
+    CHECK(pktpy_starts_with_assignment(2, a) && pktpy_starts_with_assignment(1, a));
+    CHECK(!pktpy_starts_with_assignment(0, NULL));
+    CHECK(!pktpy_starts_with_assignment(1, a + 1));
+    const char* yes[] = {"+=", "//=", "**=", ">>="};
+    const char* no[] = {"", "==", "<=", "!=", "+", "=x", "soften"};
+    for (size_t i = 0; i < sizeof(yes) / sizeof(yes[0]); i++) {
+        a[0] = sym_atom(yes[i]);
+        CHECK(pktpy_starts_with_assignment(2, a));
+    }
+    for (size_t i = 0; i < sizeof(no) / sizeof(no[0]); i++) {
+        a[0] = sym_atom(no[i]);
+        CHECK(!pktpy_starts_with_assignment(2, a));
+    }
+}
+
 static int call_gives(const char* func, long argc, const t_atom* argv, const char* expected)
 {
     py_StackRef p0 = py_peek(0);
     int same = 0;
-    if (!pktpy_call_numbers(func, argc, argv)) {
+    if (!pktpy_call_numbers(func, argc, argv, NULL)) {
         same = expected == NULL;
         if (!same) {
             py_printexc();
@@ -179,7 +198,17 @@ int main(void)
     CHECK(py_eval("{1: 2}", NULL) && pktpy_seq_len(py_retval()) == -1);
 
     test_atoms_to_code();
+    test_starts_with_assignment();
     test_call_numbers();
+
+    // the function is looked up in the given module only
+    t_atom one = long_atom(1);
+    py_StackRef p0 = py_peek(0);
+    py_GlobalRef mod = py_newmodule("m");
+    CHECK(py_exec("def only_m(n): return n + 1", "<m>", EXEC_MODE, mod));
+    CHECK(pktpy_call_numbers("only_m", 1, &one, mod) && py_toint(py_retval()) == 2);
+    CHECK(!pktpy_call_numbers("only_m", 1, &one, NULL));
+    py_clearexc(p0);
 
     py_finalize();
     if (failures) {

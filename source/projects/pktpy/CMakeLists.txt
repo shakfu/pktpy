@@ -50,6 +50,11 @@ if (MSVC)
 endif ()
 
 
+add_executable(pktpy_object_module_test tests/object_module_test.c object_module.c)
+target_include_directories(pktpy_object_module_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(pktpy_object_module_test PRIVATE pocketpy)
+add_test(NAME pktpy_object_module_test COMMAND pktpy_object_module_test)
+
 # repl.c against pocketpy, without Max: it calls no Max functions.
 add_executable(pktpy_repl_test tests/repl_test.c repl.c)
 target_include_directories(pktpy_repl_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${MAX_SDK_INCLUDES})
@@ -76,7 +81,7 @@ add_test(NAME pktpy_deferred_test COMMAND pktpy_deferred_test)
 if (NOT WIN32)
     file(GLOB_RECURSE POCKETPY_CHECKED_SRC ${THIRDPARTY_DEPS}/pocketpy/src/*.c)
     add_executable(pktpy_api_test EXCLUDE_FROM_ALL
-        tests/api_test.c tests/api_test_stubs.c deferred.c ${POCKETPY_CHECKED_SRC})
+        tests/api_test.c tests/api_test_stubs.c deferred.c object_module.c ${POCKETPY_CHECKED_SRC})
     target_include_directories(pktpy_api_test PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR} ${THIRDPARTY_DEPS}/pocketpy/include
         ${MAX_SDK_INCLUDES} ${MAX_SDK_MSP_INCLUDES} ${MAX_SDK_JIT_INCLUDES})

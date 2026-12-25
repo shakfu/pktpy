@@ -2,7 +2,7 @@
 <?xml-stylesheet href="./_c74_ref.xsl" type="text/xsl"?>
 <c74object name="pktpy_repl" module="max" category="pktpy">
 	<digest>Python console for pktpy</digest>
-	<description>An interactive Python console in the patch. Code runs in pocketpy's shared __main__ through the pktpy object named by @pktpy, and the value of each top-level expression is shown. Return submits complete code; Tab completes names from __main__. History and unsent input are saved with the patch.</description>
+	<description>An interactive Python console in the patch. Code runs in the globals of the pktpy object named by @pktpy, and the value of each top-level expression is shown. Return submits complete code; Tab completes names. History and unsent input are saved with the patch.</description>
 	<metadatalist>
 		<metadata name="author">Shakeeb Alireza</metadata>
 		<metadata name="tag">pktpy</metadata>

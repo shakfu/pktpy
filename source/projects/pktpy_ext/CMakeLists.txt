@@ -14,9 +14,10 @@ file(GLOB PROJECT_SRC
 	"*.c"
     "*.cpp"
 )
-# pktpy_api.h, shared with pktpy, calls into deferred.c.
+# pktpy_api.h, shared with pktpy, calls into deferred.c and object_module.c.
 list(APPEND PROJECT_SRC
     ${CMAKE_CURRENT_SOURCE_DIR}/../pktpy/deferred.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../pktpy/object_module.c
     ${CMAKE_CURRENT_SOURCE_DIR}/../pktpy/convert.c)
 
 include_directories(
@@ -57,7 +58,7 @@ endif ()
 
 
 # call.c against pocketpy, without Max: it calls no Max functions.
-add_executable(pktpy_ext_call_test tests/call_test.c call.c ../pktpy/convert.c)
+add_executable(pktpy_ext_call_test tests/call_test.c call.c ../pktpy/convert.c ../pktpy/object_module.c)
 target_include_directories(pktpy_ext_call_test PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/../pktpy ${MAX_SDK_INCLUDES})
 target_link_libraries(pktpy_ext_call_test PRIVATE pocketpy)

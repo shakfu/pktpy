@@ -34,6 +34,7 @@
 
 // ----------------------------------------------------------------------------
 // API wrappers
+#include "api/api_object_module.h"
 #include "api/api_symbol.h"
 #include "api/api_atom.h"
 #include "api/api_atomarray.h"
@@ -709,6 +710,39 @@ static bool api_exit(int argc, py_Ref argv)
 }
 
 // ----------------------------------------------------------------------------
+// api is read-only: every object in the VM shares it. The hooks apply to all
+// modules; for the others they do what pocketpy does without a hook. The C code
+// uses py_setdict(), which bypasses them.
+
+static bool module_writable(py_Ref self, py_Name name)
+{
+    if (self->_obj == py_getmodule("api")->_obj) {
+        return py_exception(tp_AttributeError, "module 'api' is read-only: cannot change '%n'", name);
+    }
+    if (name == py_name("__dict__")) {
+        return TypeError("readonly attribute: '%n'", name);
+    }
+    return true;
+}
+
+static bool module_setattr(py_Ref self, py_Name name, py_Ref val)
+{
+    if (!module_writable(self, name)) {
+        return false;
+    }
+    py_setdict(self, name, val);
+    return true;
+}
+
+static bool module_delattr(py_Ref self, py_Name name)
+{
+    if (!module_writable(self, name)) {
+        return false;
+    }
+    return py_deldict(self, name) ? true : AttributeError(self, name);
+}
+
+// ----------------------------------------------------------------------------
 // initialize
 
 // Add `api` to the current VM. class_name: the external's Max class. Main
@@ -731,6 +765,7 @@ bool api_module_initialize(const char* class_name) {
     }
 
     py_bindfunc(py_getmodule("builtins"), "exit", api_exit);
+    py_tphookattributes(tp_module, NULL, module_setattr, module_delattr, NULL);
 
     // Basic Max console functions
     py_bindfunc(mod, "post", api_post);

@@ -16,7 +16,7 @@ def preset_for(box):
 
 
 def client(onpreset):
-    box = make_box("pktpy")
+    box = make_box("pktpy @namespace apitest")
     api.send_anything(box.get_object().pointer(), "onpreset", onpreset)
     return preset_for(box)
 
@@ -51,7 +51,7 @@ def test_preset_only_while_storing():
 
 def test_preset_after_error():
     """Max must not drop the state of an object that has posted an error"""
-    box = make_box("pktpy")
+    box = make_box("pktpy @namespace apitest")
     ptr = box.get_object().pointer()
     api.send_anything(ptr, "exec", "x =")        # posts an error
     api.send_anything(ptr, "onpreset", "save_state()")
@@ -65,7 +65,7 @@ def test_preset_after_error():
 
 
 def test_preset_without_handler():
-    preset = preset_for(make_box("pktpy"))
+    preset = preset_for(make_box("pktpy @namespace apitest"))
     STATE.clear()
     api.send_anything(preset, "store", 1)
     api.send_int(preset, 1)

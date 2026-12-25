@@ -1,6 +1,26 @@
 # CHANGELOG
 
-## [Unreleased]
+## [0.2.0] - 2026-12-25
+
+### Fixed
+
+- Every `pktpy` object ran in one `__main__`, and every `pktpy_ext` script in another, so two scripts with a helper of the same name overwrote each other's. Each object now has its own globals, cleared when it is deleted; `pktpy_repl` uses those of the `pktpy` it links to. **Patches that define a name in one object and use it in another need `@namespace`.**
+
+- `name = 'abc'` sent to `pktpy` renamed the object to `=`, and other attributes had the same fault. An assignment to an attribute's name now runs as code; `name abc` still sets the attribute, as Max objects do.
+
+- The release package lacked `patchers/pktpy`, which the README refers to.
+
+### Changed
+
+- `api` is read-only: assigning or deleting an attribute raises `AttributeError`. All objects in an interpreter share the module, so an assignment in one changed it for all.
+
+### Added
+
+- `@namespace <name>`, or `@ns`, for `pktpy` and `pktpy_ext`: objects with the same name share globals. A name rather than an on/off switch, so that unrelated patches can each share without colliding. It is fixed at creation, because functions keep the module they were defined in.
+
+  ```text
+  [pktpy @namespace synth]
+  ```
 
 ## [0.1.0] - 2026-12-25
 

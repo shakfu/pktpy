@@ -2,7 +2,7 @@
 <?xml-stylesheet href="./_c74_ref.xsl" type="text/xsl"?>
 <c74object name="pktpy" module="max" category="pktpy">
 	<digest>Run Python code with pocketpy</digest>
-	<description>Runs Python code in pocketpy, a small Python 3 interpreter. All pktpy and pktpy_repl objects share one interpreter and one __main__ namespace; pktpy_ext objects share a separate one. The api module exposes the Max API to Python. Double-click to open a text editor; closing it runs the code.</description>
+	<description>Runs Python code in pocketpy, a small Python 3 interpreter. Each object has its own global names, unless it shares them through the namespace attribute. The api module exposes the Max API to Python. Double-click to open a text editor; closing it runs the code.</description>
 	<metadatalist>
 		<metadata name="author">Shakeeb Alireza</metadata>
 		<metadata name="tag">pktpy</metadata>
@@ -35,7 +35,7 @@
 				<arg name="code" optional="0" type="list" />
 			</arglist>
 			<digest>Run Python code</digest>
-			<description>Runs the whole message as Python code: as eval if it is an expression, otherwise as exec. Quote code that contains commas or semicolons, and write strings with single quotes, because Max removes double quotes. Code whose first word is the name of a message or attribute needs exec, e.g. exec name = 1.</description>
+			<description>Runs the whole message as Python code: as eval if it is an expression, otherwise as exec. Quote code that contains commas or semicolons, and write strings with single quotes, because Max removes double quotes. Code whose first word is the name of a message or attribute needs exec, e.g. exec run = 1. An assignment to the name of an attribute does not: name = 1 is code, name foo sets the attribute.</description>
 		</method>
 		<method name="list">
 			<arglist>
@@ -70,14 +70,14 @@
 				<arg name="code" optional="0" type="symbol" />
 			</arglist>
 			<digest>Execute statements</digest>
-			<description>Executes Python statements in __main__. Nothing is output except the success or error bang.</description>
+			<description>Executes Python statements in the object's globals. Nothing is output except the success or error bang.</description>
 		</method>
 		<method name="import">
 			<arglist>
 				<arg name="module" optional="0" type="symbol" />
 			</arglist>
 			<digest>Import a module</digest>
-			<description>Imports a module and binds it in __main__ under its name, as import module does.</description>
+			<description>Imports a module and binds it in the object's globals under its name, as import module does.</description>
 		</method>
 		<method name="execfile">
 			<arglist>
@@ -118,9 +118,13 @@
 			<digest>Patch-wide name</digest>
 			<description>Registers the object under this name. pktpy_repl links to a pktpy object by this name.</description>
 		</attribute>
+		<attribute name="namespace" get="1" set="0" type="symbol" size="1">
+			<digest>Share globals</digest>
+			<description>Objects with the same namespace share their global names. ns is a short alias. Without it, each object has its own. Fixed when the object is created. The names are not shared with pktpy_ext objects.</description>
+		</attribute>
 		<attribute name="call" get="1" set="1" type="symbol" size="1">
 			<digest>Function to call with numbers</digest>
-			<description>A function in __main__, or an expression such as obj.method. An int, a float or a list of numbers calls it. The name is looked up at each call.</description>
+			<description>A function in the object's globals, or an expression such as obj.method. An int, a float or a list of numbers calls it. The name is looked up at each call.</description>
 		</attribute>
 		<attribute name="onpreset" get="1" set="1" type="symbol" size="1">
 			<digest>Code to run when a preset is stored</digest>

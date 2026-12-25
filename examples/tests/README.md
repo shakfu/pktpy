@@ -12,7 +12,7 @@ Open a patch from `patchers/tests/`:
 
 The result box shows the totals. Failures are posted to the Max console.
 
-Without the patches, send these messages to a `[pktpy]`:
+Without the patches, send these messages to a `[pktpy @namespace apitest]`:
 
 ```
 execfile run_tests.py

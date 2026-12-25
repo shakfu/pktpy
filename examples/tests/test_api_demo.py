@@ -10,14 +10,14 @@ SENT = []
 
 def demo():
     """A [pktpy] that has run the script"""
-    ptr = make_box("pktpy").get_object().pointer()
+    ptr = make_box("pktpy @namespace apitest").get_object().pointer()
     api.send_anything(ptr, "execfile", "api_demo.py")
     return ptr
 
 
 def receiver(name):
     """Record in SENT what [receive name] gets"""
-    recorder, text = make_box("pktpy"), make_box("sprintf symout SENT.append(%ld)")
+    recorder, text = make_box("pktpy @namespace apitest"), make_box("sprintf symout SENT.append(%ld)")
     PATCHER.connect(make_box("receive " + name), 0, text, 0)
     PATCHER.connect(text, 0, recorder, 0)
     SENT.clear()
@@ -52,10 +52,10 @@ def test_demo_clock():
 
 
 def test_demo_schedule():
-    box = make_box("pktpy")
+    box = make_box("pktpy @namespace apitest")
     ptr = box.get_object().pointer()
     api.send_anything(ptr, "execfile", "api_demo.py")
-    recorder, text = make_box("pktpy"), make_box("sprintf symout SENT.append(%ld)")
+    recorder, text = make_box("pktpy @namespace apitest"), make_box("sprintf symout SENT.append(%ld)")
     PATCHER.connect(box, 0, text, 0)
     PATCHER.connect(text, 0, recorder, 0)
     SENT.clear()

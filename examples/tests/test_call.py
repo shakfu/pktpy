@@ -20,8 +20,8 @@ def total(*numbers):
 
 def client(args):
     """A [pktpy] whose left outlet and bangs are recorded in GOT"""
-    box = make_box("pktpy " + args)
-    recorder = make_box("pktpy")
+    box = make_box("pktpy @namespace apitest " + args)
+    recorder = make_box("pktpy @namespace apitest")
     text = make_box("tosymbol")
     value = make_box("sprintf symout GOT.append('%s')")
     PATCHER.connect(box, 0, text, 0)
@@ -99,7 +99,7 @@ def test_call_off():
 def test_call_through_cords():
     """Numbers from Max objects, and api.this() in the function"""
     globals()["call_this"] = lambda *n: CALLS.append((api.this().get_pointer(), n))
-    box, pack = make_box("pktpy @call call_this"), make_box("pack 0 0.")
+    box, pack = make_box("pktpy @namespace apitest @call call_this"), make_box("pack 0 0.")
     PATCHER.connect(pack, 0, box, 0)
     CALLS.clear()
     api.send_list(pack.get_object().pointer(), [60, 0.5])

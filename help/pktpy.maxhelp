@@ -241,7 +241,7 @@
                                     "numinlets": 1,
                                     "numoutlets": 0,
                                     "patching_rect": [ 280.0, 176.0, 420.0, 20.0 ],
-                                    "text": "import a module into __main__"
+                                    "text": "import a module into the object's globals"
                                 }
                             },
                             {
@@ -305,7 +305,7 @@
                                     "numinlets": 1,
                                     "numoutlets": 0,
                                     "patching_rect": [ 330.0, 330.0, 370.0, 60.0 ],
-                                    "text": "Double-click pktpy to open a text editor;\nclosing the editor runs its code.\n\nAll pktpy objects share one Python __main__."
+                                    "text": "Double-click pktpy to open a text editor;\nclosing the editor runs its code.\n\nEach pktpy object has its own globals."
                                 }
                             },
                             {
@@ -316,7 +316,7 @@
                                     "numoutlets": 1,
                                     "outlettype": [ "" ],
                                     "patching_rect": [ 20.0, 296.0, 174.8, 22.0 ],
-                                    "text": "exec name = 1, eval name"
+                                    "text": "exec run = 1, eval run"
                                 }
                             },
                             {
@@ -980,7 +980,7 @@
                                     "numinlets": 1,
                                     "numoutlets": 0,
                                     "patching_rect": [ 230.0, 96.0, 470.0, 20.0 ],
-                                    "text": "1. define the function; any pktpy object can do this"
+                                    "text": "1. define the function, in this object or one with the same @namespace"
                                 }
                             },
                             {
@@ -1690,7 +1690,7 @@
                                     "numinlets": 1,
                                     "numoutlets": 0,
                                     "patching_rect": [ 330.0, 96.0, 370.0, 20.0 ],
-                                    "text": "import it once; every pktpy shares it"
+                                    "text": "import it once in each object"
                                 }
                             },
                             {
@@ -2026,7 +2026,7 @@
                                     "numinlets": 1,
                                     "numoutlets": 0,
                                     "patching_rect": [ 10.0, 70.0, 680.0, 33.0 ],
-                                    "text": "All pktpy objects share one Python __main__: a name set through one\nis visible to all. pktpy_repl shares it too; pktpy_ext objects share a separate one."
+                                    "text": "Each pktpy object has its own globals. Objects with the same @namespace share them.\nIt is fixed when the object is created. pktpy_repl uses the globals of the pktpy it links to."
                                 }
                             },
                             {
@@ -2036,13 +2036,13 @@
                                     "numinlets": 1,
                                     "numoutlets": 3,
                                     "outlettype": [ "", "bang", "bang" ],
-                                    "patching_rect": [ 20.0, 220.0, 100.0, 22.0 ],
+                                    "patching_rect": [ 20.0, 220.0, 206.0, 22.0 ],
                                     "saved_object_attributes": {
                                         "call": "",
                                         "name": "a",
                                         "onpreset": ""
                                     },
-                                    "text": "pktpy @name a"
+                                    "text": "pktpy @name a @namespace demo"
                                 }
                             },
                             {
@@ -2058,7 +2058,7 @@
                                         "name": "b",
                                         "onpreset": ""
                                     },
-                                    "text": "pktpy @name b"
+                                    "text": "pktpy @name b @namespace demo"
                                 }
                             },
                             {

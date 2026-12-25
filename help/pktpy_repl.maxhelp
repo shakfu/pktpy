@@ -45,7 +45,7 @@
       460,
       18.0
      ],
-     "text": "Runs code in pocketpy's __main__, through the pktpy object named by @pktpy.",
+     "text": "Runs code in the globals of the pktpy object named by @pktpy.",
      "numinlets": 1,
      "numoutlets": 0,
      "linecount": 1
@@ -371,7 +371,7 @@
       400,
       144.0
      ],
-     "text": "Return          submit complete code, else a new line\nShift+Return    new line\nCmd+Return      submit\nUp, Down        history (on the first or last input row)\nTab             complete names from __main__\nCtrl+C          discard the input\nCmd+K, Ctrl+L   clear the transcript\nPageUp, Down    scroll",
+     "text": "Return          submit complete code, else a new line\nShift+Return    new line\nCmd+Return      submit\nUp, Down        history (on the first or last input row)\nTab             complete names\nCtrl+C          discard the input\nCmd+K, Ctrl+L   clear the transcript\nPageUp, Down    scroll",
      "numinlets": 1,
      "numoutlets": 0,
      "linecount": 8,
@@ -406,7 +406,7 @@
       400,
       324.0
      ],
-     "text": "Code runs on Max's main thread, so api calls are safe,\nbut the patch UI (drawing, mouse, keys) waits until the\nrun ends; output appears then.\n\nEvery pktpy object shares one pocketpy __main__, so\nnames defined here are visible to all of them.\n\npocketpy has no interrupt: a run that never ends hangs\nMax.\n\nThe value of each top-level expression is shown, not\nonly the last one.\n\nA block (def, for, if) ends with a blank line.\n\nHistory and the unsent input are saved with the patch;\nthe transcript is not.\n\nThe title shows 'not found' when no pktpy object has\nthe @pktpy name, and 'abi mismatch' when pktpy is\nolder than pktpy_repl.",
+     "text": "Code runs on Max's main thread, so api calls are safe,\nbut the patch UI (drawing, mouse, keys) waits until the\nrun ends; output appears then.\n\nNames defined here are visible to the linked pktpy,\nand to objects with the same @namespace.\n\npocketpy has no interrupt: a run that never ends hangs\nMax.\n\nThe value of each top-level expression is shown, not\nonly the last one.\n\nA block (def, for, if) ends with a blank line.\n\nHistory and the unsent input are saved with the patch;\nthe transcript is not.\n\nThe title shows 'not found' when no pktpy object has\nthe @pktpy name, and 'abi mismatch' when pktpy is\nolder than pktpy_repl.",
      "numinlets": 1,
      "numoutlets": 0,
      "linecount": 18

@@ -165,7 +165,7 @@
 						480,
 						22
 					],
-					"text": "exec \"run_tests('test_module', 'test_external', 'test_object', 'test_object_registration', 'test_message', 'test_code_message', 'test_call', 'test_api_demo', 'test_inlet', 'test_preset', 'test_pattr', 'test_outlet', 'test_patcher_manipulation')\"",
+					"text": "exec \"run_tests('test_module', 'test_external', 'test_object', 'test_object_registration', 'test_message', 'test_code_message', 'test_namespace', 'test_call', 'test_api_demo', 'test_inlet', 'test_preset', 'test_pattr', 'test_outlet', 'test_patcher_manipulation')\"",
 					"outlettype": [
 						""
 					]
@@ -298,10 +298,10 @@
 					"patching_rect": [
 						20,
 						465,
-						130,
+						246,
 						22
 					],
-					"text": "pktpy @name apitest",
+					"text": "pktpy @name apitest @namespace apitest",
 					"outlettype": [
 						"",
 						"bang",

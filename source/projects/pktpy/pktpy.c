@@ -23,6 +23,8 @@ t_class* pktpy_class = NULL; // global pointer to object class
 
 struct t_pktpy {
     t_object ob;
+    py_GlobalRef module;        /// holds the globals of this object's code
+    t_symbol* ns;               /// objects with the same @namespace share a module
     t_symbol* name;             /// name of external instance
     t_linklist* handle;         /// registered under name, for pktpy_repl
     bool created;               /// the arguments are read, so a new name is a rename
@@ -48,7 +50,7 @@ struct t_pktpy {
     long p_run_on_close;        /// evaluate/run code in editor on close
 
     t_symbol* p_code_filepath;  /// default python filepath to load into
-                                /// the code editor and 'globals' namespace
+                                /// the code editor and the object's globals
     t_bool p_autoload;          /// bool to autoload of p_code_filepath
 
     // outlet creation
@@ -118,6 +120,7 @@ static void pktpy_link(t_pktpy* x)
 static void pktpy_quit(void* arg)
 {
     if (workers_quit()) {
+        modules_quit();
         py_finalize();
     }
 }
@@ -138,14 +141,64 @@ void pktpy_init(t_pktpy* x)
     py_Callbacks* callbacks = py_callbacks();
     callbacks->print = print_to_console;
 
-    // Bind native `int_add` as a global variable
-    py_Ref r0 = py_getreg(0);
-    py_newnativefunc(r0, int_add);
-    py_setglobal(py_name("add"), r0);
-
     // bind native module 'api'
     g_pktpy_outlet = pktpy_outlet;
     api_module_initialize("pktpy");
+}
+
+// Max sends "name = 1" to the setter of @name. Runs it as code instead, and
+// returns true. attr: may be an alias, so its own name is the first word.
+static bool pktpy_attr_assignment(t_pktpy* x, t_object* attr, long argc, t_atom* argv)
+{
+    if (!x->created || !pktpy_starts_with_assignment(argc, argv)) {
+        return false;
+    }
+    pktpy_anything(x, (t_symbol*)object_method(attr, gensym("getname")), argc, argv);
+    return true;
+}
+
+static t_max_err pktpy_call_set(t_pktpy* x, t_object* attr, long argc, t_atom* argv)
+{
+    if (argc && !pktpy_attr_assignment(x, attr, argc, argv)) {
+        x->call = atom_getsym(argv);
+    }
+    return MAX_ERR_NONE;
+}
+
+static t_max_err pktpy_onpreset_set(t_pktpy* x, t_object* attr, long argc, t_atom* argv)
+{
+    if (argc && !pktpy_attr_assignment(x, attr, argc, argv)) {
+        x->onpreset = atom_getsym(argv);
+    }
+    return MAX_ERR_NONE;
+}
+
+static t_max_err pktpy_debug_set(t_pktpy* x, t_object* attr, long argc, t_atom* argv)
+{
+    if (argc && !pktpy_attr_assignment(x, attr, argc, argv)) {
+        x->debug = (char)atom_getlong(argv);
+    }
+    return MAX_ERR_NONE;
+}
+
+// @namespace. Its functions hold their module, so an object cannot change it.
+static t_max_err pktpy_namespace_set(t_pktpy* x, t_object* attr, long argc, t_atom* argv)
+{
+    if (pktpy_attr_assignment(x, attr, argc, argv)) {
+        return MAX_ERR_NONE;
+    }
+    t_symbol* s = argc ? atom_getsym(argv) : gensym("");
+    if (!x->created) {
+        x->ns = s;
+    } else if (s != x->ns) {
+        object_error((t_object*)x, "set @namespace in the object box: it cannot change later");
+    }
+    return MAX_ERR_NONE;
+}
+
+py_GlobalRef pktpy_module(t_object* x)
+{
+    return ((t_pktpy*)x)->module;
 }
 
 // repl.c does not include the api, so set api.this() here.
@@ -233,16 +286,25 @@ void ext_main(void* r)
     CLASS_ATTR_SAVE(c,      "name", 0);
     CLASS_ATTR_ACCESSORS(c, "name", pktpy_name_get, pktpy_name_set);
 
+    CLASS_ATTR_SYM(c,       "namespace", 0, t_pktpy, ns);
+    CLASS_ATTR_LABEL(c,     "namespace", 0, "share globals with objects of the same namespace");
+    CLASS_ATTR_ACCESSORS(c, "namespace", NULL, pktpy_namespace_set);
+    CLASS_ATTR_ALIAS(c,     "namespace", "ns");     // before SAVE, so that a patch stores one of them
+    CLASS_ATTR_SAVE(c,      "namespace", 0);
+
     CLASS_ATTR_SYM(c,       "call", 0,  t_pktpy, call);
     CLASS_ATTR_LABEL(c,     "call", 0,  "function to call with numbers");
     CLASS_ATTR_SAVE(c,      "call", 0);
+    CLASS_ATTR_ACCESSORS(c, "call", NULL, pktpy_call_set);
 
     CLASS_ATTR_SYM(c,       "onpreset", 0, t_pktpy, onpreset);
     CLASS_ATTR_LABEL(c,     "onpreset", 0, "code to run when [preset] stores");
     CLASS_ATTR_SAVE(c,      "onpreset", 0);
+    CLASS_ATTR_ACCESSORS(c, "onpreset", NULL, pktpy_onpreset_set);
 
     CLASS_ATTR_CHAR(c,      "debug", 0, t_pktpy, debug);
     CLASS_ATTR_STYLE_LABEL(c, "debug", 0, "onoff", "post trace messages");
+    CLASS_ATTR_ACCESSORS(c, "debug", NULL, pktpy_debug_set);
 
     class_register(CLASS_BOX, c);
     pktpy_class = c;
@@ -276,6 +338,8 @@ void* pktpy_new(t_symbol* s, long argc, t_atom* argv)
         x->onpreset = gensym("");
         x->call = gensym("");
         x->handle = NULL;
+        x->module = NULL;
+        x->ns = gensym("");
         x->created = false;
 
         // Otherwise object_post() and object_error() register x as "nobox", and
@@ -293,10 +357,9 @@ void* pktpy_new(t_symbol* s, long argc, t_atom* argv)
             x->name = gensym("__main__");
         }
         x->created = true;
-        pktpy_link(x);
-
         pktpy_init(x);
-
+        x->module = modules_take(x->ns);
+        pktpy_link(x);
     }
     return (x);
 }
@@ -306,6 +369,7 @@ void pktpy_free(t_pktpy* x) {
     inlets_release(x);
     schedule_release(x);
     pktpy_unlink(x);
+    modules_release(x->module);
     object_unregister(x);
 }
 
@@ -575,11 +639,11 @@ static void pktpy_report_exc(py_StackRef p0)
     py_clearexc(p0);
 }
 
-// Run code in __main__, with x as api.this().
+// Run code in the module of x, with x as api.this().
 static bool pktpy_run_code(t_pktpy* x, const char* code, enum py_CompileMode mode)
 {
     void* prev = api_set_this(x);
-    bool ok = py_exec(code, "<string>", mode, NULL);
+    bool ok = py_exec(code, "<string>", mode, x->module);
     api_set_this(prev);
     return ok;
 }
@@ -627,7 +691,7 @@ static t_max_err pktpy_run_call(t_pktpy* x, long argc, t_atom* argv)
     PKTPY_DEBUG(x, "call %s with %ld numbers", x->call->s_name, argc);
     py_StackRef p0 = py_peek(0);
     void* prev = api_set_this(x);
-    bool ok = pktpy_call_numbers(x->call->s_name, argc, argv);
+    bool ok = pktpy_call_numbers(x->call->s_name, argc, argv, x->module);
     api_set_this(prev);
     return pktpy_finish(x, ok, p0, true);
 }
@@ -682,7 +746,7 @@ t_max_err pktpy_import(t_pktpy* x, t_symbol* s)
         }
 
         py_GlobalRef mod = py_retval();
-        py_setglobal(py_name(s->s_name), mod);
+        py_setdict(x->module, py_name(s->s_name), mod);
 
         pktpy_bang_success(x);
         PKTPY_DEBUG(x, "imported: %s", s->s_name);
@@ -1086,7 +1150,7 @@ t_max_err pktpy_name_get(t_pktpy *x, t_object *attr, long *argc, t_atom **argv)
 
 t_max_err pktpy_name_set(t_pktpy *x, t_object *attr, long argc, t_atom *argv)
 {
-    if (argc && argv) {
+    if (argc && argv && !pktpy_attr_assignment(x, attr, argc, argv)) {
         x->name = atom_getsym(argv);
         if (x->created) {
             pktpy_link(x);

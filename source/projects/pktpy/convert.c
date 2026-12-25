@@ -75,6 +75,21 @@ static char* string_to_code(const char* s, char* out)
     return out;
 }
 
+bool pktpy_starts_with_assignment(long argc, const t_atom* argv)
+{
+    static const char* const ops[] = {"=", "+=", "-=", "*=", "/=", "//=", "%=",
+                                      "**=", "&=", "|=", "^=", "<<=", ">>="};
+    if (argc < 1 || argv[0].a_type != A_SYM) {
+        return false;
+    }
+    for (size_t i = 0; i < sizeof(ops) / sizeof(ops[0]); i++) {
+        if (strcmp(argv[0].a_w.w_sym->s_name, ops[i]) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
 char* pktpy_atoms_to_code(long argc, const t_atom* argv)
 {
     size_t size = 1;
@@ -123,13 +138,13 @@ bool pktpy_all_numbers(long argc, const t_atom* argv)
     return argc > 0;
 }
 
-bool pktpy_call_numbers(const char* func, long argc, const t_atom* argv)
+bool pktpy_call_numbers(const char* func, long argc, const t_atom* argv, py_Ref module)
 {
     // py_push does not check for the end of the value stack
     if (argc > PKTPY_MAX_CALL_ARGS) {
         return ValueError("%s: %d numbers, the limit is %d", func, (int)argc, PKTPY_MAX_CALL_ARGS);
     }
-    if (!py_eval(func, NULL)) {
+    if (!py_eval(func, module)) {
         return false;
     }
     py_push(py_retval());

@@ -4,13 +4,15 @@ left outlet is connected to its right inlet. EXT is its instance; EXT.received
 holds what came in there, as (method, *args).
 """
 
+import __main__
 import api
 import gc
 
 
 def instance(cls):
     """The newest instance of a script's class named cls"""
-    found = [kv[1] for kv in globals().items() if kv[0].startswith("_pktpy_ext_inst_")
+    # pktpy_ext keeps the instances in __main__, not in the scripts' namespaces
+    found = [kv[1] for kv in __main__.__dict__.items() if kv[0].startswith("_pktpy_ext_inst_")
              and type(kv[1]).__name__ == cls]
     assert len(found) == 1, f"{len(found)} instances of {cls}"
     return found[0]
@@ -321,8 +323,8 @@ def test_ext_autowatch():
     write_script("apitest_watch.py", "'a'")
     yield in_search_path("apitest_watch.py")
     WATCH_LOG.clear()
-    ptr = make_box("pktpy_ext apitest_watch.py @autowatch 1").get_object().pointer()
-    make_box("pktpy_ext apitest_watch.py")      # does not watch
+    ptr = make_box("pktpy_ext apitest_watch.py @namespace apitest @autowatch 1").get_object().pointer()
+    make_box("pktpy_ext apitest_watch.py @ns apitest")     # does not watch
     assert WATCH_LOG == ["a", "a"], str(WATCH_LOG)
     yield 1100                                  # file times can have 1 s resolution
     write_script("apitest_watch.py", "'b'")
@@ -347,7 +349,7 @@ def test_ext_autowatch_load():
     yield in_search_path("apitest_watch.py")
     yield in_search_path("apitest_watch2.py")
     WATCH_LOG.clear()
-    ptr = make_box("pktpy_ext apitest_watch.py @autowatch 1").get_object().pointer()
+    ptr = make_box("pktpy_ext apitest_watch.py @namespace apitest @autowatch 1").get_object().pointer()
     api.send_anything(ptr, "load", "apitest_watch2.py")
     api.send_anything(ptr, "load", "apitest_no_such_file.py")
     yield 1100

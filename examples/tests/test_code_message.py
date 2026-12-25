@@ -11,8 +11,8 @@ CALLS = []
 
 def client():
     """A [pktpy] whose outlets are recorded in GOT"""
-    box = make_box("pktpy")
-    recorder = make_box("pktpy")
+    box = make_box("pktpy @namespace apitest")
+    recorder = make_box("pktpy @namespace apitest")
     text = make_box("tosymbol")
     value = make_box("sprintf symout GOT.append('%s')")
     PATCHER.connect(box, 0, text, 0)
@@ -107,9 +107,35 @@ def test_many_atoms():
 def test_messages_and_attributes_first():
     """A first word that names a message or an attribute keeps its meaning"""
     ptr = client()
-    send(ptr, "debug", "=", 1)
+    obj = api.Object()
+    obj.wrap(ptr)
     assert send(ptr, "import", "math") == ["ok"], str(GOT)
-    assert "debug" not in globals()
+    assert send(ptr, "debug", 1) == [] and obj.getattr("debug") == 1
+    assert send(ptr, "debug", 0) == [] and obj.getattr("debug") == 0
+    for attr in ("call", "onpreset", "name"):
+        assert send(ptr, attr, "cm_value") == [], str(GOT)
+        assert obj.getattr(attr) == "cm_value", attr
+        assert send(ptr, attr) == [] and obj.getattr(attr) == "cm_value", attr
+        assert send(ptr, attr, "") == [] and obj.getattr(attr) == "", attr
+
+
+def test_assign_to_attribute_name():
+    """An assignment is code, and leaves the attribute of that name alone"""
+    box = make_box("pktpy @name cm_name")       # its own globals
+    ptr = box.get_object().pointer()
+    obj = api.Object()
+    obj.wrap(ptr)
+    recorder = make_box("pktpy @namespace apitest")
+    value = make_box("sprintf symout GOT.append('%s')")
+    PATCHER.connect(box, 0, value, 0)
+    PATCHER.connect(value, 0, recorder, 0)
+    for attr in ("name", "namespace", "ns", "call", "onpreset", "debug"):
+        before = obj.getattr(attr)
+        assert send(ptr, attr, "=", "'abc'") == [], str(GOT)
+        assert send(ptr, attr, "+=", "'d'") == [], str(GOT)
+        assert send(ptr, "eval", attr) == ["abcd"], attr + str(GOT)
+        assert obj.getattr(attr) == before, attr
+    assert linked("cm_name") == ptr
 
 
 def linked(name):
@@ -124,7 +150,7 @@ def linked(name):
 
 def test_rename_keeps_patch_cords():
     """Setting @name in a live patch cut the object off from its cords"""
-    source, target = make_box("pktpy"), make_box("pktpy @name cm_old")
+    source, target = make_box("pktpy @namespace apitest"), make_box("pktpy @namespace apitest @name cm_old")
     PATCHER.connect(source, 0, target, 0)
     ptr = target.get_object().pointer()
     assert linked("cm_old") == ptr

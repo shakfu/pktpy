@@ -17,7 +17,7 @@ SCHEDULE_OUT = api.Outlet()
 
 def test_schedule_to_object():
     """Values reach another object at their times"""
-    box = make_box("pktpy")
+    box = make_box("pktpy @namespace apitest")
     dst = make_box("table schedule_test")
     pack = make_box("pack 0 0")
     PATCHER.connect(box, 0, pack, 0)
@@ -34,7 +34,7 @@ def test_schedule_to_object():
 
 
 def test_schedule_unschedule():
-    box = make_box("pktpy")
+    box = make_box("pktpy @namespace apitest")
     out = outlet_of(box)
     now = api.clock_getftime()
     for i in range(3):
@@ -45,7 +45,7 @@ def test_schedule_unschedule():
 def test_schedule_owner_deleted():
     """Deleting the object drops its events: sending them would crash"""
     for n in range(20):
-        box = make_box("pktpy")
+        box = make_box("pktpy @namespace apitest")
         out = outlet_of(box)
         now = api.clock_getftime()
         for i in range(20):

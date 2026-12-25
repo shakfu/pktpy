@@ -5,6 +5,7 @@
 
 #include "call.h"
 #include "convert.h"
+#include "object_module.h"
 
 #include <string.h>
 
@@ -117,23 +118,26 @@ t_pktpy_ext_call pktpy_ext_getvalue(const char* instance, long inlet, t_atom* ou
 #define MARKED "__pktpy_ext_external_class__"  // set by @api.external
 #define NAMED  "External"
 
-// Push global `name` (nil if unset) and delete it.
-static void take_global(const char* name)
+// @api.external sets MARKED in __main__, since a native function does not know
+// which script called it. NAMED is in the script's module.
+
+// Push `name` of `mod` (nil if unset) and delete it.
+static void take_name(py_GlobalRef mod, const char* name)
 {
-    py_GlobalRef v = py_getglobal(py_name(name));
+    py_Ref v = py_getdict(mod, py_name(name));
     if (v == NULL) {
         py_pushnil();
         return;
     }
     py_push(v);
-    py_deldict(py_getmodule("__main__"), py_name(name));
+    py_deldict(mod, py_name(name));
 }
 
 // Put `old` back if the script did not set `name`.
-static void restore_global(const char* name, py_StackRef old)
+static void restore_name(py_GlobalRef mod, const char* name, py_StackRef old)
 {
-    if (!py_isnil(old) && py_getglobal(py_name(name)) == NULL) {
-        py_setglobal(py_name(name), old);
+    if (!py_isnil(old) && py_getdict(mod, py_name(name)) == NULL) {
+        py_setdict(mod, py_name(name), old);
     }
 }
 
@@ -147,25 +151,26 @@ static bool is_imported_class(py_StackRef cls)
         py_clearexc(p0);
         return false;
     }
-    return py_isstr(py_retval()) && strcmp(py_tostr(py_retval()), "__main__") != 0;
+    return py_isstr(py_retval()) && !object_module_is_path(py_tostr(py_retval()));
 }
 
-bool pktpy_ext_exec(const char* code, const char* filename)
+bool pktpy_ext_exec(const char* code, const char* filename, py_GlobalRef module)
 {
-    take_global(MARKED);
-    take_global(NAMED);
+    py_GlobalRef main = py_getmodule("__main__");
+    take_name(main, MARKED);
+    take_name(module, NAMED);
     py_StackRef old_named = py_peek(-1);
     py_StackRef old_marked = py_peek(-2);
 
-    bool ok = py_exec(code, filename, EXEC_MODE, NULL);
+    bool ok = py_exec(code, filename, EXEC_MODE, module);
     if (!ok) {
         py_printexc();
         py_clearexc(old_named + 1);
     } else {
         bool imported = is_imported_class(old_marked);
-        py_Ref cls = py_getglobal(py_name(MARKED));
+        py_Ref cls = py_getdict(main, py_name(MARKED));
         if (cls == NULL) {
-            cls = py_getglobal(py_name(NAMED));
+            cls = py_getdict(module, py_name(NAMED));
         }
         if (cls == NULL && imported) {
             cls = old_marked;
@@ -177,8 +182,8 @@ bool pktpy_ext_exec(const char* code, const char* filename)
         }
     }
 
-    restore_global(MARKED, old_marked);
-    restore_global(NAMED, old_named);
+    restore_name(main, MARKED, old_marked);
+    restore_name(module, NAMED, old_named);
     py_shrink(2);
     return ok;
 }

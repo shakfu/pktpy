@@ -15,6 +15,7 @@ static bool pktpy_ext_scheduler_vm_ready = false;
 // ext_main - external setup
 
 static t_max_err pktpy_ext_thread_set(t_pktpy_ext* x, t_object* attr, long argc, t_atom* argv);
+static t_max_err pktpy_ext_namespace_set(t_pktpy_ext* x, t_object* attr, long argc, t_atom* argv);
 static t_max_err pktpy_ext_autowatch_set(t_pktpy_ext* x, t_object* attr, long argc, t_atom* argv);
 static void pktpy_ext_filechanged(t_pktpy_ext* x, char* filename, short path);
 
@@ -94,6 +95,11 @@ void ext_main(void* r)
     CLASS_ATTR_ENUM(c,         "thread", 0, "main scheduler");
     CLASS_ATTR_ACCESSORS(c,    "thread", NULL, pktpy_ext_thread_set);
 
+    CLASS_ATTR_SYM(c,          "namespace", 0, t_pktpy_ext, ns);
+    CLASS_ATTR_LABEL(c,        "namespace", 0, "share globals with objects of the same namespace");
+    CLASS_ATTR_ACCESSORS(c,    "namespace", NULL, pktpy_ext_namespace_set);
+    CLASS_ATTR_ALIAS(c,        "namespace", "ns");
+
     CLASS_ATTR_LONG(c,         "autowatch", 0, t_pktpy_ext, autowatch);
     CLASS_ATTR_STYLE_LABEL(c,  "autowatch", 0, "onoff", "reload when the script's file changes");
     CLASS_ATTR_ACCESSORS(c,    "autowatch", NULL, pktpy_ext_autowatch_set);
@@ -164,6 +170,19 @@ static t_max_err pktpy_ext_thread_set(t_pktpy_ext* x, t_object* attr, long argc,
     return MAX_ERR_NONE;
 }
 
+// @namespace. Functions hold their module, so an object cannot change it.
+
+static t_max_err pktpy_ext_namespace_set(t_pktpy_ext* x, t_object* attr, long argc, t_atom* argv)
+{
+    t_symbol* s = argc ? atom_getsym(argv) : gensym("");
+    if (!x->vm_fixed) {
+        x->ns = s;
+    } else if (s != x->ns) {
+        object_error((t_object*)x, "set @namespace in the object box: it cannot change later");
+    }
+    return MAX_ERR_NONE;
+}
+
 // ----------------------------------------------------------------------------
 // @autowatch - reload when the script's file changes
 
@@ -212,6 +231,7 @@ void* pktpy_ext_new(t_symbol* s, long argc, t_atom* argv)
         object_register(CLASS_BOX, symbol_unique(), x);
 
         x->thread = gensym("main");
+        x->ns = gensym("");
         x->vm = VM_MAIN;
         x->vm_fixed = false;
         attr_args_process(x, argc, argv);
@@ -219,6 +239,8 @@ void* pktpy_ext_new(t_symbol* s, long argc, t_atom* argv)
         x->thread = gensym(x->vm == VM_SCHEDULER ? "scheduler" : "main");
         x->vm_fixed = true;
         int prev_vm = api_vm_enter(x->vm);
+
+        x->module = modules_take(x->ns);
 
         // Initialize instance variables
         snprintf(x->py_instance_name, sizeof(x->py_instance_name),
@@ -322,12 +344,13 @@ void pktpy_ext_free(t_pktpy_ext* x)
     inlets_release(x);
     schedule_release(x);
 
-    // Remove Python instance from global namespace
+    // Remove Python instance from __main__
     if (x->py_instance_name[0] != '\0') {
         py_Ref r0 = py_getreg(0);
         py_newnone(r0);
         py_setglobal(py_name(x->py_instance_name), r0);
     }
+    modules_release(x->module);
     api_vm_leave(x->vm, prev_vm);
 
     // Free text editor code buffer
@@ -398,7 +421,7 @@ t_max_err pktpy_ext_load_script(t_pktpy_ext* x, t_symbol* script_name)
     // Execute the script to define the class
     py_StackRef p0 = py_peek(0);
     void* prev = api_set_this(x);
-    bool ok = pktpy_ext_exec(*code_handle, x->script_pathname);
+    bool ok = pktpy_ext_exec(*code_handle, x->script_pathname, x->module);
     api_set_this(prev);
     if (!ok) {
         object_error((t_object*)x, "error executing script: %s",
@@ -427,7 +450,7 @@ t_max_err pktpy_ext_load_script(t_pktpy_ext* x, t_symbol* script_name)
         goto error;
     }
 
-    // Store instance in global namespace with unique name
+    // Store instance in __main__ with unique name
     py_setglobal(py_name(x->py_instance_name), py_retval());
     x->py_class_type = py_typeof(py_retval());
     pktpy_ext_set_inlet(x->py_instance_name, x->inlet_current);

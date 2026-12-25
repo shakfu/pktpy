@@ -4,7 +4,7 @@ A lightweight Python 3.x interpreter for Max/MSP, built with [pocketpy](https://
 
 ## Overview
 
-Four Max externals. All `pktpy` objects share one pocketpy interpreter and one `__main__`; `pktpy_repl` runs code there. All `pktpy_ext` objects share a second one, so names set in one are not visible in the other. `pktpy_ext` objects with `@thread scheduler` share a third.
+The `pktpy` project consists of four complementary Max externals:
 
 | External | Purpose |
 |-|-|
@@ -12,6 +12,23 @@ Four Max externals. All `pktpy` objects share one pocketpy interpreter and one `
 | `pktpy_ext` | Write a Max object's behaviour in a Python class, like `js` |
 | `pktpy_code` | Code editor box that sends `exec` / `eval` to a `pktpy` |
 | `pktpy_repl` | Interactive Python console linked to a `pktpy` |
+
+Each `pktpy` and `pktpy_ext` object has its own global names. Objects with the same `@namespace` share them:
+
+```text
+[pktpy @ns synth]    [pktpy @namespace synth]    [pktpy]
+ x = 1                       x is 1               x is not defined
+```
+
+- `@ns` is short for `@namespace`.
+
+- `@namespace` is fixed when the object is created. Its names are cleared when the last object that uses it is deleted.
+
+- `pktpy_repl` uses the names of the `pktpy` it links to.
+
+- `pktpy`, `pktpy_ext` and `pktpy_ext @thread scheduler` run in three separate interpreters. A namespace does not cross them.
+
+- Objects in one interpreter share imported modules, but each must import a module to use its name. `api` is read-only: `api.x = 1` raises `AttributeError`.
 
 The `api` module exposes the Max API to Python: posting, atoms, dictionaries, buffers, patchers, presets, `pattr` values, `Clock`, `schedule`, `Worker` and more. `patchers/pktpy/api.maxpat` demonstrates the main parts; `docs/api_reference.md` describes them all.
 
@@ -21,25 +38,27 @@ Each external has a help patch (`help/`) and a reference page (`docs/refpages/pk
 
 ### `pktpy`
 
-```
+```text
 [2 + 2(  ->  [pktpy]  ->  [print]     prints 4
 ```
 
 A message that is not listed below runs as Python code: an expression sends its value out the left outlet, other code runs as statements. Max changes some code before `pktpy` receives it:
 
 - A comma or semicolon ends the message. Quote the whole message, `"max(1, 2)"`, or escape the comma, `max(1\, 2)`.
+
 - Double quotes are removed. Write strings with single quotes: `x = 'a'`. In a longer message, quoted text with spaces stays a string: `x = "a b"`.
 
-If the code starts with the name of a message or attribute, use `exec`: `exec name = 1`. `import math as m` also needs `exec`. Without `@call`, a number alone is ignored; `eval 42` outputs it.
+If the code starts with the name of a message or attribute, use `exec` or `eval`: `exec run = 1`, `eval name`. An assignment to an attribute's name needs neither: `name = 1` runs as code, and `name foo` sets the attribute. `import math as m` also needs `exec`. Without `@call`, a number alone is ignored; `eval 42` outputs it.
 
 `@call <function>` sends numbers to a Python function, one argument per number:
 
-```
-[add = lambda *n: sum(n)(  ->  [pktpy]                     define it once, in any pktpy
-[60 0.5 -3(                ->  [pktpy @call add]           outputs 57.5
+```text
+[add = lambda *n: sum(n)(  ->  [pktpy]                     define it
+[call add(                 ->  [the same pktpy]
+[60 0.5 -3(                ->  [the same pktpy]            outputs 57.5
 ```
 
-A message with a symbol in it, such as `2 + 2`, still runs as code. The name is looked up at each call, so the function can be defined or redefined later. `patchers/pktpy/call.maxpat` is an example. With Overdrive on, calls are deferred to the main thread; for exact timing, or a script with its own state, use `pktpy_ext`.
+A message with a symbol in it, such as `2 + 2`, still runs as code. The name is looked up at each call, so the function can be defined or redefined later, in this object or another of the same `@namespace`. `patchers/pktpy/call.maxpat` is an example. With Overdrive on, calls are deferred to the main thread; for exact timing, use `pktpy_ext`.
 
 | Message | Effect |
 |-|-|
@@ -47,7 +66,7 @@ A message with a symbol in it, such as `2 + 2`, still runs as code. The name is 
 | `<code>` | `eval` if the code is an expression, otherwise `exec` |
 | `eval <expr>` | Evaluate an expression; its value goes out the left outlet |
 | `exec <code>` | Run statements |
-| `import <module>` | Import a module into `__main__` |
+| `import <module>` | Import a module into the object's globals |
 | `execfile <file>` | Run a `.py` file from the Max search path |
 | `read <file>` | Read a file into the editor without running it |
 | `run` | Run the editor's code |
@@ -55,17 +74,19 @@ A message with a symbol in it, such as `2 + 2`, still runs as code. The name is 
 | `bang` | Run a short demo |
 | double-click | Open the editor; closing it runs the code |
 
-Attributes: `@name` (patch-wide name; `pktpy_repl` links by it), `@call` (function that receives numbers), `@onpreset` (code to run when a connected `[preset]` stores) and `@debug` (post trace messages).
+Attributes: `@name` (patch-wide name; `pktpy_repl` links by it), `@namespace` or `@ns` (share globals), `@call` (function that receives numbers), `@onpreset` (code to run when a connected `[preset]` stores) and `@debug` (post trace messages).
 
 Outlets, left to right:
 
 1. value of an expression or `@call` function: int, float, a symbol for `str`, 0 or 1 for `bool`, a list for a list or tuple
+
 2. bang on error: Python raised, or the message was malformed. The traceback goes to the Max console.
+
 3. bang on success: the code ran without raising. `None` outputs nothing; a `dict` or other value with no Max form posts a warning and outputs nothing.
 
 ### `pktpy_ext`
 
-```
+```text
 [pktpy_ext my_script.py]
 ```
 
@@ -86,13 +107,23 @@ class MyExternal:
 ```
 
 - `bang`, `int`, `float` and `list` call methods of the same name; any other message calls the method it names.
+
 - `self.inlet` is the inlet the message came in on (0 is the left).
+
 - `reload` runs the script again. Inlets and outlets are added or removed only as their counts change, so the others keep their patch cords.
+
+- `@namespace <name>` (or `@ns`) shares the script's globals with other objects of that name.
+
 - `@autowatch 1` reloads the script whenever its file is saved, in any editor.
+
 - `load <script.py>` switches to another script.
+
 - A `preset` method saves the object's state when a connected `[preset]` stores, with `api.preset_store`.
+
 - `getvalue` and `setvalue` methods let `[pattr]`, `[pattrstorage]` and `[autopattr]` store the object's value.
+
 - `@thread scheduler` runs the script on the scheduler thread; see [Timing and threads](#timing-and-threads).
+
 - Double-click to edit the script; closing the editor saves and reloads it.
 
 See `examples/pktpy_ext/README.md`.
@@ -103,7 +134,7 @@ See `examples/pktpy_ext/README.md`.
 
 To edit a `pktpy_ext` script in it, give both boxes the same file. No patch cord is needed:
 
-```
+```text
 [pktpy_ext my_script.py @autowatch 1]
 [pktpy_code @file my_script.py]
 ```
@@ -168,7 +199,7 @@ python3 source/scripts/update_pocketpy.py 2.2.2 --dry-run
 
 ## Project Structure
 
-```
+```text
 source/
 ├── projects/
 │   ├── pktpy/              # Python interpreter external
@@ -178,8 +209,9 @@ source/
 │   │   ├── repl.c/h        # py_repl_abi.h interface used by pktpy_repl
 │   │   ├── convert.c/h     # Python values to Max atoms, atoms to code and calls
 │   │   ├── deferred.c/h    # api.defer calls kept alive until they run
+│   │   ├── object_module.c/h # Global names of each object, or of a @namespace
 │   │   ├── preset_call.h   # Calls Max's variadic preset_store
-│   │   └── tests/          # api, convert, deferred, preset and repl tests (no Max needed)
+│   │   └── tests/          # api, convert, deferred, object_module, preset and repl tests (no Max needed)
 │   ├── pktpy_ext/          # Write-externals-in-Python external
 │   │   ├── pktpy_ext.c/h   # Max external for Python-based objects
 │   │   ├── call.c/h        # Calls script methods, sets self.inlet
@@ -230,9 +262,13 @@ patchers/tests/             # Regression patches, and the api tests that run in 
 ## Requirements
 
 - macOS (arm64/x86_64) or Windows 10 or 11
+
 - Max 8 or Max 9
+
 - CMake 3.19+
+
 - Clang (macOS) or MSVC (Windows), C11 and C++17
+
 - `uv`, for the Python tests in `make test`
 
 ## License

@@ -253,6 +253,7 @@ Start with `simple.py`. The "timing" and "euclidean" tabs of `pktpy_ext.maxhelp`
 
 ## Threads
 
+- `[pktpy_ext script.py @namespace name]` (or `@ns`): shares its globals with other objects of that name. By default each object has its own.
 - `[pktpy_ext script.py @thread scheduler]`: with Overdrive on, answers messages and clocks without waiting for the main thread.
 - `api.Worker`: runs a long computation in the background.
 

@@ -31,7 +31,9 @@ typedef struct t_pktpy_ext {
     t_object ob;                              // Max object header
 
     // Python instance
-    char py_instance_name[128];               // Unique name in global namespace
+    py_GlobalRef module;                      // Holds the script's globals
+    t_symbol* ns;                             // Objects with the same @namespace share it
+    char py_instance_name[128];               // Unique name in __main__
     py_Type py_class_type;                    // Python class type
 
     // Script info

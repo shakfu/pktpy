@@ -28,13 +28,13 @@ t_pktpy_ext_call pktpy_ext_getvalue(const char* instance, long inlet, t_atom* ou
 // Set self.inlet on the global `instance`, if it exists.
 void pktpy_ext_set_inlet(const char* instance, long inlet);
 
-// Run a script in __main__. True if it ran: py_retval() is its external class,
+// Run a script in `module`. True if it ran: py_retval() is its external class,
 // or nil if it has none. False if it raised: printed and cleared.
 //
-// The class is the one marked @api.external, else the one named External. Every
-// script shares __main__, so only names this run set count. The exception is a
+// The class is the one marked @api.external, else the one named External. Only
+// names this run set count: a reload runs in the same module. The exception is a
 // marked class from an imported module: a module runs once, so a later run
 // does not mark it again.
-bool pktpy_ext_exec(const char* code, const char* filename);
+bool pktpy_ext_exec(const char* code, const char* filename, py_GlobalRef module);
 
 #endif

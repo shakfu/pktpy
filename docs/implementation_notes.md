@@ -7,6 +7,7 @@ For maintainers of the C code. The Python API is in `api_reference.md`.
 - `source/projects/pktpy/api/api_*.h`: one header per wrapped type or feature. A header comment states its design.
 - `source/projects/pktpy/pktpy_api.h`: module functions, and `api_module_initialize()`, which binds everything. Both `pktpy` and `pktpy_ext` include it.
 - `pktpy` and `pktpy_ext` each link their own pocketpy, so they share no interpreter.
+- `object_module.c`: the module that holds an object's globals. The `_pktpy_ext_inst_*` instances and the class marked by `@api.external` are in `__main__`, which no object's code uses.
 - Local edits to the vendored pocketpy are listed in `CHANGELOG.md`. `source/scripts/update_pocketpy.py` keeps them.
 
 ## pocketpy C API rules

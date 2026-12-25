@@ -876,6 +876,30 @@ static const struct { const char* name; const char* code; } TESTS[] = {
  "assert '50% %s' in fake.log()\n"
  "api.External(1).post('%s%n')\n"
  "assert fake.log() == 'post %s%n;'\n"},
+{"api_read_only",
+ "def assign(): api.foo = 1\n"
+ "def replace(): api.post = None\n"
+ "def delete(): del api.post\n"
+ "post = api.post\n"
+ "for fn in (assign, replace, delete):\n"
+ "    assert raises(AttributeError, fn)\n"
+ "assert raises(AttributeError, setattr, api, 'foo', 1)\n"
+ "assert raises(AttributeError, delattr, api, 'post')\n"
+ "assert not hasattr(api, 'foo') and api.post is post\n"
+ "try:\n"
+ "    api.foo = 1\n"
+ "except AttributeError as e:\n"
+ "    assert str(e) == \"module 'api' is read-only: cannot change 'foo'\", str(e)\n"
+ // other modules, and objects of the api, are as before
+ "import math\n"
+ "math.foo = 1\n"
+ "assert math.foo == 1\n"
+ "del math.foo\n"
+ "assert raises(AttributeError, delattr, math, 'foo')\n"
+ "assert raises(TypeError, setattr, math, '__dict__', {})\n"
+ "a = api.Atom(1)\n"
+ "a.value = 2\n"
+ "assert a.value == 2\n"},
 {"symbol_eq",
  "s = api.Symbol('a')\n"
  "assert s == api.Symbol('a')\n"

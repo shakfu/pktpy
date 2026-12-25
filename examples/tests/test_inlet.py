@@ -10,7 +10,7 @@ INLET_LOG = []      # the inlet of each message to a target() box
 
 def target():
     """A [pktpy], its pointer, and a function giving what reaches one of its inlets"""
-    box = make_box("pktpy")
+    box = make_box("pktpy @namespace apitest")
     ptr = box.get_object().pointer()
     src = make_box("prepend exec")
 

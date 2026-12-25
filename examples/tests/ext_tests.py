@@ -1,5 +1,5 @@
 """
-Script for [pktpy_ext ext_tests.py] in patchers/tests/test_api_ext.maxpat: bang the left
+Script for [pktpy_ext ext_tests.py @namespace apitest] in patchers/tests/test_api_ext.maxpat: bang the left
 inlet to run test_ext.py, and test files that apply to both externals.
 """
 
