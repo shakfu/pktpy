@@ -10,6 +10,8 @@
     #error "pocketpy must be built with PK_ENABLE_WATCHDOG=1"
 #endif
 
+#include <time.h>
+
 #define MAX_VMS 16
 
 // Only the thread that runs the VM changes ms and deadline, under the lock.
@@ -192,6 +194,17 @@ bool vm_timeout_end(vm_timeout* t)
     set_run(run, t->ms, t->deadline);
     unlock_runs();
     return expired;
+}
+
+// As pocketpy does for each bytecode
+bool vm_timeout_check(void)
+{
+    volatile clock_t* expired = (volatile clock_t*)&pk_current_vm->watchdog_info.max_reset_time;
+    if (*expired > 0 && clock() > *expired) {
+        *expired = 0;
+        return TimeoutError("watchdog timeout");
+    }
+    return true;
 }
 
 long vm_timeout_current(void)

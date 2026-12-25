@@ -1,10 +1,12 @@
 # CHANGELOG
 
-## [Unreleased]
+## [0.3.0] - 2026-12-26
 
 ### Fixed
 
 - `pktpy_ext.maxhelp` said that all `pktpy_ext` objects share one `__main__`.
+
+- The release package lacked `docs/api/`, `docs/dev/` and `docs/quick_reference.md`, which its documents link to.
 
 ### Changed
 
@@ -20,7 +22,11 @@
 
 - `music`, a built-in module: scales, chords, roman numerals, voice leading and note names. Note names follow Max, so `C3` is 60.
 
+- `_clocking`, `_music` and `_sequencer`, C variants of the three modules, usually 3 to 20 times faster. They give the same results, work together with the Python ones, and stop at `@timeout`. The names follow CPython, but `clocking` does not use `_clocking` by itself: with the default lookahead, C does not play more evenly. `docs/dev/modules_in_c.md` has the measurements.
+
 - `@timeout <ms>` for `pktpy` and `pktpy_ext` stops code that runs longer, so that an endless loop does not hang Max. A thread triggers pocketpy's watchdog at the deadline; the watchdog's own limit makes code 60 times slower, and on macOS it counts the CPU time of all of Max's threads.
+
+- `run_tests('bench_clocking')` measures the timing of `clocking` and `_clocking` in Max.
 
 - `docs/api_reference.md` lists the built-in modules. `examples/pktpy_ext/life.py` and `patchers/pktpy_ext/life.maxpat` use `array2d`, `easing` and `music`.
 

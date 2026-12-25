@@ -31,7 +31,7 @@ There are four externals:
 
 - **Music theory:** the built-in `music` module has 29 scales, chords, roman numerals and voice leading. `music.snap(61.3, 'C')` gives `62`.
 
-- **Sequencing:** the built-in `clocking` module calls a function on each step, early enough to send on time, and can follow Max's transport. `sequencer` has patterns with chords, rests, chance and repeats, and Euclidean rhythms.
+- **Sequencing:** the built-in `clocking` module calls a function on each step, early enough to send on time, and can follow Max's transport. `sequencer` has patterns with chords, rests, chance and repeats, and Euclidean rhythms. Both, and `music`, also come in faster C versions.
 
 - **Protection from endless loops:** `@timeout 500` stops code that runs longer than 500 ms.
 
@@ -185,6 +185,40 @@ The console above fills the Max dictionary `api_demo`. Double-clicking `[dict ap
 
 <img src="media/dict_editor.png" alt="Max's dictionary editor showing the values set from Python" width="450">
 
+### Built-in modules for music
+
+`clocking`, `sequencer` and `music` need no files. This `pktpy_ext` script plays a line in C minor; `1` starts it and `0` stops it. Connect it to `[makenote]` and `[noteout]`.
+
+```python
+import api
+import clocking
+import music
+from sequencer import Pattern, euclid, rhythm
+
+@api.external
+class Line:
+    def __init__(self):
+        self.inlets = 1
+        self.outlets = 1
+        self.pattern = rhythm(euclid(5, 8), music.scale("C3", "minor"), velocity=[110, 80])
+        self.metro = clocking.Metro(self.step, bpm=120, division="16n")
+
+    def step(self, n, time):
+        self.pattern.play(n, time, self.metro, self._outlets[0])
+
+    def int(self, on):
+        if on:
+            self.metro.start()
+        else:
+            self.metro.stop()
+```
+
+- `clocking.Metro` works out each step 100 ms early, and Max's scheduler sends it on time. Turn on Options > Overdrive.
+- With `transport=api.ITM()`, it follows Max's transport.
+- `_clocking`, `_sequencer` and `_music` are the same modules in C: `import _clocking as clocking`. They are usually 3 to 20 times faster, but with the default lookahead they do not play more evenly. [`docs/dev/modules_in_c.md`](docs/dev/modules_in_c.md) has the measurements.
+
+"Built-in Modules" in `docs/api_reference.md` describes all functions.
+
 ### Timing and threads
 
 Python runs on Max's main thread by default, so a busy patch delays it and a long computation blocks Max. Three options avoid this:
@@ -255,7 +289,7 @@ source/
 │   │   ├── vm_timeout.c/h  # @timeout
 │   │   ├── builtin_modules.c/h  # Embeds modules/ in the externals
 │   │   ├── modules/        # The built-in modules clocking, music and sequencer
-│   │   ├── modules_c/      # The same in C, for comparison; not in the externals
+│   │   ├── modules_c/      # Their C variants: _clocking, _music and _sequencer
 │   │   ├── preset_call.h   # Calls Max's variadic preset_store
 │   │   └── tests/          # api, convert, deferred, modules, object_module, preset, repl and timeout tests (no Max needed)
 │   ├── pktpy_ext/          # Write-externals-in-Python external
@@ -297,6 +331,8 @@ examples/
 │   └── live_edit.py        # Script to edit while it plays
 └── tests/                  # Python tests that run in Max, for pktpy and pktpy_ext
 help/                       # .maxhelp files, one per external
+docs/api_reference.md       # The api module and the built-in modules
+docs/dev/                   # Timing in Max, and the built-in modules in Python and C
 docs/refpages/pktpy/        # Reference pages (.maxref.xml), one per external
 patchers/pktpy/             # Patches for note_functions.py and api_demo.py
 patchers/pktpy_ext/         # Patches for arpeggiator.py, euclidean.py, life.py and live_edit.py

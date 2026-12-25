@@ -1,4 +1,4 @@
-// cmod.c: import the C variants
+// cmod.c: import _clocking, _music and _sequencer
 
 #include "cmod.h"
 
@@ -8,9 +8,9 @@ py_GlobalRef cmod_lazyimport(const char* path)
         const char* name;
         void (*init)(py_GlobalRef);
     } MODULES[] = {
-        {"clocking", cmod_init_clocking},
-        {"music", cmod_init_music},
-        {"sequencer", cmod_init_sequencer},
+        {"_clocking", cmod_init_clocking},
+        {"_music", cmod_init_music},
+        {"_sequencer", cmod_init_sequencer},
     };
     for (int i = 0; i < 3; i++) {
         if (strcmp(path, MODULES[i].name) == 0) {

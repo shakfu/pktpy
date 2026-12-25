@@ -1,8 +1,7 @@
 // modules_test.c: run the test functions of a test_<module>.py in pocketpy, with
 // the embedded modules. argv[1]: its path. argv[2]: "c" for the modules in modules_c/.
 
-#include "builtin_modules.h"
-#include "modules_c/cmod.h"
+#include "import_c.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -28,7 +27,7 @@ int main(int argc, char** argv)
     fclose(f);
     code[n] = 0;
 
-    py_GlobalRef (*import)(const char*) = argc > 2 ? cmod_lazyimport : builtin_lazyimport;
+    py_GlobalRef (*import)(const char*) = argc > 2 ? import_c : builtin_lazyimport;
     py_initialize();
     py_callbacks()->lazyimport = import;
     py_newmodule("api");    // empty: test_clocking.py replaces it
@@ -42,7 +41,12 @@ int main(int argc, char** argv)
     py_switchvm(3);
     py_callbacks()->lazyimport = import;
     ok = ok && py_exec("import music\nassert music.note('C3') == 60\n"
-        "import clocking\nassert clocking.ms('8n', 120) == 250.0", "<vm>", EXEC_MODE, NULL);
+        "import clocking\nassert clocking.ms('8n', 120) == 250.0\n"
+        "import _music, _clocking, _sequencer, sequencer\n"      // both variants together
+        "music.SCALES['mine'] = [0, 5]\nassert 'mine' not in _music.SCALES or music is _music\n"
+        "assert _music.note('C3') == 60 and _clocking.ms('8n', 120) == 250.0\n"
+        "a, b = _sequencer.Pattern([60]), sequencer.Pattern([62])\n"
+        "assert a.then(b).steps == [60, 62] and b.then(a).steps == [62, 60]", "<vm>", EXEC_MODE, NULL);
     if (!ok && py_checkexc()) {
         py_printexc();
     }

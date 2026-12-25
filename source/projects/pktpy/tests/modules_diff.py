@@ -76,6 +76,63 @@ for pitches in ([], [60], [60, 61, 62], [60, 64], [0, 4, 7, 6], [60.5], [60.5, 6
     add('lead', music.lead, [60, 64, 67], pitches)
     add('lead', music.lead, pitches, [60, 64, 67])
 
+def show(p):
+    return list(p.steps), p.velocity, p.gate, p.chance, p.repeat, len(p)
+
+
+# Keywords, and iterables that are not lists. C takes some of them where Python does not:
+# modules_diff_test.c allows that for the results that start with 'iter'.
+add('kw', lambda: music.snap(pitch=61.3, root='C', scale='minor'))
+add('kw', lambda: music.chord(kind='m7', root=60, inversion=1))
+add('kw', lambda: (clocking.beats(value='8nd'), clocking.ms(bpm=90, value='8n')))
+add('kw', lambda: show(sequencer.Pattern([60, 62]).then(other=sequencer.Pattern([64]))))
+add('kw', lambda: show(sequencer.Pattern([60, 62]).transpose(semitones=3).map(fn=lambda x: x + 1)))
+add('kw', lambda: sequencer.Pattern([60, 62]).at(n=1))
+
+
+def items(values):
+    for v in values:
+        yield v
+
+
+def range_steps(n):
+    p = sequencer.Pattern([1])
+    p.steps = range(60, 60 + n)
+    return p
+
+
+for n in range(5):
+    r = range(60, 60 + n * 3, 3)
+    add('iter 0', lambda n: music.invert(r, 1), n)
+    add('iter 1', lambda n: music.identify(r), n)
+    add('iter 2', lambda n: music.lead([60, 64], r), n)
+    add('iter 3', lambda n: music.lead(items([60, 64]), list(r)), n)
+    add('iter 4', lambda n: music.scale(60, range(n + 1)), n)
+    add('iter 5', lambda n: music.step(7, 60, range(n + 1)), n)
+    add('iter 6', lambda n: music.chord(60, range(n)), n)
+    add('iter 7', lambda n: music.in_scale(62, 60, set(range(n))), n)
+    add('iter 8', lambda n: music.snap(65, 60, set(range(n + 1))), n)
+    add('iter 9', lambda n: music.find_scales(r, items(['major', 'blues'])), n)
+    add('iter 10', lambda n: music.find_scales(items(r), ('minor',)), n)
+    add('iter 11', lambda n: music.progression(items(['I', 'V7', 'ii', 'iv'][:n]), 60, 'major', True), n)
+    add('iter 12', lambda n: music.invert(items(r), 1), n)
+    add('iter 13', lambda n: show(sequencer.rhythm(items([1, 0, 1, 1][:n]), [60, 63])), n)
+    add('iter 14', lambda n: show(sequencer.Pattern(items(r))), n)
+    add('iter 15', lambda n: range_steps(n).at(n), n)
+    add('iter 16', lambda n: show(range_steps(n + 1).reverse()), n)
+add('iter', lambda: music.invert(5))
+add('iter', lambda: music.find_scales(None))
+random.seed(5)
+for n in (31, 32, 33, 100, 1000):
+    many = [random.randint(-500, 500) for _ in range(n)]
+    add('many', lambda n: (music.invert(many, 3), music.invert(many, -2), music.find_scales(many)), n)
+for p in (2 ** 53, 1e17, -1e17):
+    add('large', lambda p: type(music.snap(p, 60)).__name__, p)
+for text in ('C99999999999999', 'C-999999999999', 'C0000000000000000000000004', 'C99999999999999999999'):
+    add('large', music.note, text)
+add('bool', music.name, True)
+add('bool', music.snap, True, 60)
+
 for value in ('1n', '2nd', '4nt', '8n', '16nd', '32nt', '128n', '3n', 'n', '4', '', '4nx', '4ndd', '4nn', 0.5, 3):
     add('beats', clocking.beats, value)
     for bpm in (120, 99.5, 0):
@@ -84,10 +141,6 @@ for value in ('1n', '2nd', '4nt', '8n', '16nd', '32nt', '128n', '3n', 'n', '4', 
 for steps in range(0, 17):
     for hits in range(0, 19):
         add('euclid', sequencer.euclid, hits, steps, hits - 3)
-
-
-def show(p):
-    return p.steps, p.velocity, p.gate, p.chance, p.repeat, len(p)
 
 
 class Recorder:

@@ -312,6 +312,7 @@ def lead(previous, pitches):
 
 def identify(pitches, flats=False):
     """The symbol of a chord in any inversion, such as 'Am7' or 'C/E'; None if unknown"""
+    pitches = list(pitches)
     if not pitches:
         return None
     bass = min(pitches) % 12

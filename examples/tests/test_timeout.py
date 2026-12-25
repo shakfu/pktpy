@@ -47,6 +47,14 @@ def test_timeout_call():
     assert 90 < ms < 1000, str(ms)
 
 
+def test_timeout_c_module():
+    """Long loops in the C modules stop too"""
+    ptr = make_box("pktpy @timeout 100").get_object().pointer()
+    api.send_anything(ptr, "exec", "import _sequencer")
+    ms = timed(api.send_anything, ptr, "exec", "_sequencer.euclid(1, 10**10)")
+    assert 90 < ms < 1000, str(ms)
+
+
 def test_timeout_attribute():
     ptr = make_box("pktpy").get_object().pointer()
     obj = wrap(ptr)

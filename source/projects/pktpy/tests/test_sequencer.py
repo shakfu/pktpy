@@ -87,3 +87,46 @@ def test_euclid():
     for steps in range(1, 17):
         for hits in range(steps + 1):
             assert sum(sequencer.euclid(hits, steps, 3)) == hits
+
+
+class Echo(Pattern):
+    """Each note again, half a step later"""
+    def at(self, n):
+        notes = super().at(n)
+        return notes + [(o + 0.5, p + 12, v // 2, g) for o, p, v, g in notes]
+
+
+class Given(Pattern):
+    def at(self, n):
+        return self.notes
+
+
+def test_override_at():
+    metro = FakeMetro()
+    echo = Echo([60, None])
+    echo.play(0, 1000.0, metro, 'out')
+    echo.play(1, 1100.0, metro, 'out')
+    expected = [(1000.0, 'out', 'list', 60, 100, 50.0), (1050.0, 'out', 'list', 72, 50, 50.0)]
+    assert metro.sent == expected, str(metro.sent)
+    p = Given([])
+    p.notes = [[0, 7, 1, 2]]
+    p.play(7, 1000.0, metro, 'out')
+    assert metro.sent[2:] == [(1000.0, 'out', 'list', 7, 1, 200.0)], str(metro.sent)
+    p.notes = [(0, 60)]
+    try:
+        p.play(0, 0.0, metro, 'out')
+        assert False
+    except ValueError:
+        pass
+    p.notes = []
+    p.play(0, 0.0, metro, 'out')
+    assert len(metro.sent) == 3
+
+
+class Low(Pattern):
+    def map(self, fn):
+        return super().map(lambda p: min(fn(p), 64))
+
+
+def test_override_map():
+    assert Low([60, None, [55, 62]]).transpose(5).steps == [64, None, [60, 64]]

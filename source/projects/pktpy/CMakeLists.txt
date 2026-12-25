@@ -75,7 +75,7 @@ add_test(NAME pktpy_timeout_test COMMAND pktpy_timeout_test)
 # The tests of modules/ in pocketpy, also with the variants in modules_c/; pytest runs
 # them in CPython.
 add_executable(pktpy_modules_test tests/modules_test.c)
-target_link_libraries(pktpy_modules_test PRIVATE pktpy_vm pktpy_modules_c)
+target_link_libraries(pktpy_modules_test PRIVATE pktpy_vm)
 foreach(module clocking music sequencer)
     add_test(NAME pktpy_${module}_test
         COMMAND pktpy_modules_test ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_${module}.py)
@@ -83,11 +83,11 @@ foreach(module clocking music sequencer)
         COMMAND pktpy_modules_test ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_${module}.py c)
 endforeach()
 add_executable(pktpy_modules_diff_test tests/modules_diff_test.c)
-target_link_libraries(pktpy_modules_diff_test PRIVATE pktpy_vm pktpy_modules_c)
+target_link_libraries(pktpy_modules_diff_test PRIVATE pktpy_vm)
 add_test(NAME pktpy_modules_diff_test
     COMMAND pktpy_modules_diff_test ${CMAKE_CURRENT_SOURCE_DIR}/tests/modules_diff.py)
 add_executable(pktpy_modules_bench EXCLUDE_FROM_ALL tests/modules_bench.c)
-target_link_libraries(pktpy_modules_bench PRIVATE pktpy_vm pktpy_modules_c)
+target_link_libraries(pktpy_modules_bench PRIVATE pktpy_vm)
 
 add_executable(pktpy_preset_test tests/preset_test.c)
 add_test(NAME pktpy_preset_test COMMAND pktpy_preset_test)
@@ -105,7 +105,8 @@ if (NOT WIN32)
     file(GLOB_RECURSE POCKETPY_CHECKED_SRC ${THIRDPARTY_DEPS}/pocketpy/src/*.c)
     add_executable(pktpy_api_test EXCLUDE_FROM_ALL
         tests/api_test.c tests/api_test_stubs.c deferred.c object_module.c
-        vm_timeout.c builtin_modules.c ${POCKETPY_CHECKED_SRC})
+        vm_timeout.c builtin_modules.c modules_c/clocking.c modules_c/cmod.c
+        modules_c/music.c modules_c/sequencer.c ${POCKETPY_CHECKED_SRC})
     add_dependencies(pktpy_api_test pktpy_vm)    # makes the module headers
     target_include_directories(pktpy_api_test PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR} ${PKTPY_GENERATED} ${THIRDPARTY_DEPS}/pocketpy/include

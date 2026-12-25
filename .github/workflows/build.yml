@@ -94,12 +94,13 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           pkg=dist/pktpy
-          mkdir -p "$pkg/examples" "$pkg/docs" "$pkg/patchers"
+          mkdir -p "$pkg/examples" "$pkg/docs/dev" "$pkg/patchers"
           for t in artifacts/externals-*/externals.tar; do tar -xf "$t" -C "$pkg"; done
           cp -R help "$pkg/"
           cp -R examples/pktpy examples/pktpy_ext "$pkg/examples/"
           cp -R patchers/pktpy patchers/pktpy_ext "$pkg/patchers/"
-          cp -R docs/refpages docs/api_reference.md "$pkg/docs/"
+          cp -R docs/refpages docs/api docs/api_reference.md docs/quick_reference.md "$pkg/docs/"
+          cp docs/dev/*.md "$pkg/docs/dev/"
           cp -R README.md LICENSE CHANGELOG.md media "$pkg/"
           python3 - "$pkg/package-info.json" <<'PY'
           import json, os, sys

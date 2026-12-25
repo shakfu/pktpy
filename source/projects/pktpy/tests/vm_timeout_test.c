@@ -1,6 +1,7 @@
 // vm_timeout_test.c: vm_timeout.c against pocketpy, without Max.
 
 #include "vm_timeout.h"
+#include "builtin_modules.h"
 #include "pocketpy.h"
 
 #include <stdio.h>
@@ -93,6 +94,35 @@ int main(void)
         bad += run_limited("x = 1", 1000) != RAN;
     }
     CHECK(bad == 0);
+
+    // Loops in the C modules stop too
+    py_callbacks()->lazyimport = builtin_lazyimport;
+    CHECK(run_limited("import _music, _sequencer\n"
+                      "class M:\n"
+                      "    step_ms = 100.0\n"
+                      "    def send(self, *args): pass\n"
+                      "p = _sequencer.Pattern([60], repeat=10**10)\n", 0) == RAN);
+    const char* const LONG[] = {
+        "_sequencer.euclid(1, 10**10)",
+        "p.at(0)",
+        "p.play(0, 0.0, M(), None)",
+        "_music.scale(60, 'major', 10**10)",
+        "_music.stack(0, 60, 'major', 10**10)",
+        "_music.chord(60, '', 10**12)",
+        "_music.invert([60, 64], -10**12)",
+        "_music.invert([0, 1e300])",
+        "_music.lead([1e300], [60])",
+        "_music.lead([60], range(3000))",
+        "_music.progression('I ' * 10**6, 60, 'major', True)",
+        "_music.identify([i / 9973 for i in range(100000)])",
+    };
+    for (int i = 0; i < (int)(sizeof(LONG) / sizeof(LONG[0])); i++) {
+        Result r = run_limited(LONG[i], 60);
+        if (r != STOPPED || elapsed() > 1000) {
+            fprintf(stderr, "%s: result %d after %.0f ms\n", LONG[i], r, elapsed());
+            failures++;
+        }
+    }
 
     py_finalize();
     if (failures) {

@@ -1,4 +1,4 @@
-// music.c: C variant of modules/music.py, with the same algorithms.
+// music.c: _music, the C variant of modules/music.py, with the same algorithms.
 //
 // SCALES, CHORDS and CHORD_ALIASES are read from the module, so scripts can add to them.
 
@@ -95,7 +95,7 @@ static const char* const NUMERALS[] = {"i", "ii", "iii", "iv", "v", "vi", "vii"}
 
 static py_Name N_SCALES, N_CHORDS, N_ALIASES;
 
-static py_ItemRef table(py_Name name) { return py_getdict(py_getmodule("music"), name); }
+static py_ItemRef table(py_Name name) { return py_getdict(py_getmodule("_music"), name); }
 
 // ----------------------------------------------------------------------------
 // Lists of numbers
@@ -103,12 +103,12 @@ static py_ItemRef table(py_Name name) { return py_getdict(py_getmodule("music"),
 typedef struct {
     Num small[32];
     Num* p;
-    int n;
+    py_i64 n;
 } Nums;
 
-static void nums_new(Nums* a, int n)
+static void nums_new(Nums* a, py_i64 n)
 {
-    a->p = n <= COUNT(a->small) ? a->small : py_malloc(n * sizeof(Num));
+    a->p = n <= COUNT(a->small) ? a->small : py_malloc((size_t)n * sizeof(Num));
     a->n = n;
 }
 
@@ -119,10 +119,13 @@ static void nums_free(Nums* a)
     }
 }
 
+// From any iterable
 static bool nums_get(Nums* a, py_Ref seq)
 {
     py_Ref items;
-    int n = seq_get(seq, &items);
+    py_TValue list = *seq;
+    if (!seq_make(&list)) return false;     // no Python runs until the numbers are copied
+    int n = seq_get(&list, &items);
     if (n < 0) return false;
     nums_new(a, n);
     for (int i = 0; i < n; i++) {
@@ -136,22 +139,28 @@ static bool nums_get(Nums* a, py_Ref seq)
 
 static void nums_put(py_OutRef out, const Nums* a)
 {
-    py_newlistn(out, a->n);
+    py_newlistn(out, (int)a->n);
     for (int i = 0; i < a->n; i++) {
         num_put(py_list_getitem(out, i), a->p[i]);
     }
 }
 
+// Merge sort: runs of `width` sorted numbers become runs of twice that
 static void nums_sort(Nums* a)
 {
-    for (int i = 1; i < a->n; i++) {
-        Num x = a->p[i];
-        int j = i;
-        for (; j > 0 && a->p[j - 1].v > x.v; j--) {
-            a->p[j] = a->p[j - 1];
+    Nums tmp;
+    nums_new(&tmp, a->n);
+    for (py_i64 width = 1; width < a->n; width *= 2) {
+        for (py_i64 start = 0; start < a->n; start += 2 * width) {
+            py_i64 i = start, mid = start + width < a->n ? start + width : a->n;
+            py_i64 j = mid, end = mid + width < a->n ? mid + width : a->n;
+            for (py_i64 k = start; k < end; k++) {
+                tmp.p[k] = i < mid && (j == end || a->p[i].v <= a->p[j].v) ? a->p[i++] : a->p[j++];
+            }
         }
-        a->p[j] = x;
+        memcpy(a->p, tmp.p, a->n * sizeof(Num));
     }
+    nums_free(&tmp);
 }
 
 static bool nums_has(const Nums* a, double v)
@@ -188,7 +197,7 @@ static bool note_value(c11_sv name, py_i64 octave, Num* out)
     if (!split_note(name, &semitone, &rest)) return false;
     if (rest.size) {
         int i = rest.data[0] == '-';
-        bool ok = i < rest.size;
+        bool ok = i < rest.size && rest.size - i <= 18;     // fits an int
         octave = 0;
         for (; i < rest.size; i++) {
             ok = ok && rest.data[i] >= '0' && rest.data[i] <= '9';
@@ -197,7 +206,7 @@ static bool note_value(c11_sv name, py_i64 octave, Num* out)
         if (!ok) return ValueError("not a note name: %q", name);
         if (rest.data[0] == '-') octave = -octave;
     }
-    *out = num_int((double)((octave + 2) * 12 + semitone));
+    *out = num_int(((double)octave + 2) * 12 + semitone);
     return true;
 }
 
@@ -270,7 +279,7 @@ static bool scale_get(py_Ref scale, Nums* out)
     if (!py_isstr(scale)) return nums_get(out, scale);
     int found = py_dict_getitem(table(N_SCALES), scale);
     if (found < 0) return false;
-    if (!found) return ValueError("unknown scale %q: see music.SCALES", py_tosv(scale));
+    if (!found) return ValueError("unknown scale %q: see _music.SCALES", py_tosv(scale));
     return nums_get(out, py_retval());
 }
 
@@ -284,15 +293,13 @@ static bool step_value(py_i64 n, Num root, const Nums* steps, Num* out)
 // `count` steps from n, `by` apart, as a list
 static bool step_list(py_i64 n, int by, py_i64 count, Num root, Nums* steps)
 {
-    Nums out;
-    nums_new(&out, count > 0 ? (int)count : 0);
-    bool ok = true;
-    for (int i = 0; ok && i < out.n; i++) {
-        ok = step_value(n + (py_i64)i * by, root, steps, &out.p[i]);
+    py_newlist(py_retval());
+    for (py_i64 i = 0; i < count; i++) {
+        Num p;
+        if (!loop_check(i) || !step_value(n + i * by, root, steps, &p)) return false;
+        num_put(py_list_emplace(py_retval()), p);
     }
-    if (ok) nums_put(py_retval(), &out);
-    nums_free(&out);
-    return ok;
+    return true;
 }
 
 // scale(root, scale='major', octaves=1)
@@ -334,7 +341,8 @@ static bool snap_value(double pitch, double root, const Nums* steps, double* bes
 {
     bool found = false;
     double below = floor(pitch);
-    for (double p = below - 12; p < below + 13; p++) {
+    for (int i = -12; i < 13; i++) {
+        double p = below + i;
         if (nums_has(steps, mod12(p - root)) && (!found || fabs(p - pitch) < fabs(*best - pitch))) {
             *best = p;
             found = true;
@@ -416,6 +424,10 @@ static bool music_find_scales(int argc, py_Ref argv)
     self.classes.n = 0;
     for (int i = 0; i < n_pitches; i++) {
         double c = mod12(self.classes.p[i].v);
+        if (!loop_check(i)) {
+            nums_free(&self.classes);
+            return false;
+        }
         if (!nums_has(&self.classes, c)) self.classes.p[self.classes.n++] = num_int(c);
     }
     self.found = py_pushtmp();
@@ -423,7 +435,7 @@ static bool music_find_scales(int argc, py_Ref argv)
     bool ok = true;
     if (given) {
         py_Ref items;
-        int n = seq_get(py_arg(1), &items);
+        int n = seq_make(py_arg(1)) ? seq_get(py_arg(1), &items) : -1;
         ok = n >= 0;
         for (int i = 0; ok && i < n; i++) {
             ok = find_in_scale(&items[i], NULL, &self);
@@ -450,28 +462,37 @@ static bool chord_get(py_Ref kind, Nums* out)
     if (found) key = *py_retval();
     found = py_dict_getitem(table(N_CHORDS), &key);
     if (found < 0) return false;
-    if (!found) return ValueError("unknown chord %q: see music.CHORDS", py_tosv(&key));
+    if (!found) return ValueError("unknown chord %q: see _music.CHORDS", py_tosv(&key));
     return nums_get(out, py_retval());
 }
 
-// Sorts, then moves the lowest pitch above the others n times, or the highest below them
-static void nums_invert(Nums* a, py_i64 n)
+// Sorts, then moves the lowest pitch above the others n times, or the highest below them.
+// False with TimeoutError
+static bool nums_invert(Nums* a, py_i64 n)
 {
     nums_sort(a);
-    if (a->n == 0) return;
+    if (a->n == 0) return true;
     size_t rest = (a->n - 1) * sizeof(Num);
+    py_i64 i = 0;
     for (; n > 0; n--) {
         Num p = a->p[0];
-        while (p.v <= a->p[a->n - 1].v) p.v += 12;
+        do {
+            p.v += 12;
+            if (!loop_check(i++)) return false;
+        } while (p.v <= a->p[a->n - 1].v);
         memmove(a->p, a->p + 1, rest);
         a->p[a->n - 1] = p;
     }
     for (; n < 0; n++) {
         Num p = a->p[a->n - 1];
-        while (p.v >= a->p[0].v) p.v -= 12;
+        do {
+            p.v -= 12;
+            if (!loop_check(i++)) return false;
+        } while (p.v >= a->p[0].v);
         memmove(a->p + 1, a->p, rest);
         a->p[0] = p;
     }
+    return true;
 }
 
 static bool chord_value(Num root, py_Ref kind, py_i64 inversion, Nums* out)
@@ -481,8 +502,9 @@ static bool chord_value(Num root, py_Ref kind, py_i64 inversion, Nums* out)
     for (int i = 0; i < out->n; i++) {
         out->p[i] = num_add(root, out->p[i]);
     }
-    nums_invert(out, inversion);
-    return true;
+    if (nums_invert(out, inversion)) return true;
+    nums_free(out);
+    return false;
 }
 
 // chord(root, kind='', inversion=0)
@@ -514,7 +536,7 @@ static bool music_symbol(int argc, py_Ref argv)
     py_TValue kind;
     py_newstrv(&kind, rest);
     Nums out, all;
-    if (!chord_value(num_int((double)((py_toint(py_arg(1)) + 2) * 12 + semitone)), &kind, 0, &out)) return false;
+    if (!chord_value(num_int(((double)py_toint(py_arg(1)) + 2) * 12 + semitone), &kind, 0, &out)) return false;
     if (slash) {
         Num bass;
         if (!note_value(low, 3, &bass)) {
@@ -542,10 +564,10 @@ static bool music_invert(int argc, py_Ref argv)
     Nums a;
     if (!py_checkint(py_arg(1)) || !nums_get(&a, py_arg(0))) return false;
     if (a.n == 0 && py_toint(py_arg(1)) != 0) return IndexError("a chord without notes has no inversions");
-    nums_invert(&a, py_toint(py_arg(1)));
-    nums_put(py_retval(), &a);
+    bool ok = nums_invert(&a, py_toint(py_arg(1)));
+    if (ok) nums_put(py_retval(), &a);
     nums_free(&a);
-    return true;
+    return ok;
 }
 
 // stack(n, root, scale='major', size=3)
@@ -619,7 +641,7 @@ static double movement(const Nums* a, const Nums* b)
     return sum;
 }
 
-// Sorts previous. False with IndexError if it is empty.
+// Sorts previous. False with IndexError if it is empty, or TimeoutError.
 static bool lead_value(Nums* previous, const Nums* pitches, Nums* best)
 {
     int n = pitches->n;
@@ -628,21 +650,23 @@ static bool lead_value(Nums* previous, const Nums* pitches, Nums* best)
     if (n == 0) return true;
     nums_sort(previous);
     Nums voicings, v;       // the n inversions, one after another
-    nums_new(&voicings, n * n);
+    nums_new(&voicings, (py_i64)n * n);
     nums_new(&v, n);
-    for (int i = 0; i < n; i++) {
+    bool ok = true;
+    for (int i = 0; ok && i < n; i++) {
         memcpy(v.p, pitches->p, n * sizeof(Num));
-        nums_invert(&v, i);
-        memcpy(voicings.p + i * n, v.p, n * sizeof(Num));
+        ok = nums_invert(&v, i) && vm_timeout_check();
+        memcpy(voicings.p + (py_i64)i * n, v.p, n * sizeof(Num));
     }
     // Beyond an octave from the previous chord, every voice only moves further.
-    double low = floor((previous->p[0].v - 12 - voicings.p[n * n - 1].v) / 12);
+    double low = floor((previous->p[0].v - 12 - voicings.p[(py_i64)n * n - 1].v) / 12);
     double high = floor((previous->p[previous->n - 1].v + 12 - voicings.p[0].v) / 12) + 1;
     double best_cost = INFINITY;
-    for (double octave = low; octave <= high; octave++) {
-        for (int i = 0; i < n; i++) {
+    for (double octave = low; ok && octave <= high; octave++) {
+        for (int i = 0; ok && i < n; i++) {
+            ok = vm_timeout_check();
             for (int j = 0; j < n; j++) {
-                v.p[j] = num_add(voicings.p[i * n + j], num_int(12 * octave));
+                v.p[j] = num_add(voicings.p[(py_i64)i * n + j], num_int(12 * octave));
             }
             double cost = movement(previous, &v);
             if (cost < best_cost) {
@@ -653,7 +677,8 @@ static bool lead_value(Nums* previous, const Nums* pitches, Nums* best)
     }
     nums_free(&v);
     nums_free(&voicings);
-    return true;
+    if (!ok) nums_free(best);
+    return ok;
 }
 
 // lead(previous, pitches)
@@ -718,16 +743,16 @@ static bool music_progression(int argc, py_Ref argv)
             int start = i;
             while (i < text.size && !strchr(" \t\r\n", text.data[i])) i++;
             if (i > start) {
-                ok = progression_add(chords, (c11_sv){text.data + start, i - start}, root, &steps, smooth);
+                ok = vm_timeout_check() && progression_add(chords, (c11_sv){text.data + start, i - start}, root, &steps, smooth);
             }
             i++;
         }
     } else {
         py_Ref items;
-        int n = seq_get(py_arg(0), &items);
+        int n = seq_make(py_arg(0)) ? seq_get(py_arg(0), &items) : -1;
         ok = n >= 0;
         for (int i = 0; ok && i < n; i++) {
-            ok = py_checkstr(&items[i]) && progression_add(chords, py_tosv(&items[i]), root, &steps, smooth);
+            ok = vm_timeout_check() && py_checkstr(&items[i]) && progression_add(chords, py_tosv(&items[i]), root, &steps, smooth);
         }
     }
     nums_free(&steps);
@@ -777,6 +802,11 @@ static bool music_identify(int argc, py_Ref argv)
     classes.n = 0;
     for (int i = 0; i < pitches.n; i++) {
         double c = mod12(pitches.p[i].v);
+        if (!loop_check(i)) {
+            nums_free(&pitches);
+            nums_free(&classes);
+            return false;
+        }
         if (!nums_has(&classes, c)) classes.p[classes.n++] = (Num){c, pitches.p[i].f};
     }
     nums_free(&pitches);

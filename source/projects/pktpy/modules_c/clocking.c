@@ -1,6 +1,7 @@
-// clocking.c: C variant of modules/clocking.py, with the same algorithms.
+// clocking.c: _clocking, the C variant of modules/clocking.py, with the same algorithms.
 //
-// Public attributes are in the object's __dict__, so scripts can set them.
+// Public attributes are in the object's __dict__, so scripts can set them. stop() and
+// step_ms are looked up, so that a subclass can override them.
 
 #include "cmod.h"
 
@@ -18,7 +19,7 @@ typedef struct {
 
 static py_Name N_api, N_step, N_bpm, N_division, N_swing, N_lookahead, N_transport, N_running, N_n,
     N_outlets, N_clock, N_refill, N_Clock, N_getftime, N_schedule, N_unschedule, N_fdelay, N_unset,
-    N_pointer, N_getstate, N_getticks, N_tempo;
+    N_pointer, N_getstate, N_getticks, N_tempo, N_stop, N_own_stop, N_step_ms, N_own_step_ms;
 
 static bool attr(py_Ref self, py_Name name, py_TValue* out)
 {
@@ -56,7 +57,7 @@ static bool call_method(py_Ref obj, py_Name name, int argc, py_Ref argv)
 
 static bool call_api(py_Name name, int argc, py_Ref argv)
 {
-    return call_method(py_getdict(py_getmodule("clocking"), N_api), name, argc, argv);
+    return call_method(py_getdict(py_getmodule("_clocking"), N_api), name, argc, argv);
 }
 
 static bool time_now(double* out)
@@ -93,7 +94,6 @@ static bool beats_value(py_Ref value, double* out)
 
 static bool clocking_beats(int argc, py_Ref argv)
 {
-    PY_CHECK_ARGC(1);
     if (!py_isstr(py_arg(0))) {
         py_assign(py_retval(), py_arg(0));
         return true;
@@ -106,7 +106,6 @@ static bool clocking_beats(int argc, py_Ref argv)
 
 static bool clocking_ms(int argc, py_Ref argv)
 {
-    PY_CHECK_ARGC(2);
     double beats, bpm;
     if (!beats_value(py_arg(0), &beats) || !py_castfloat(py_arg(1), &bpm)) return false;
     if (bpm == 0.0) return ZeroDivisionError("float division by zero");
@@ -132,12 +131,19 @@ static bool step_ms(py_Ref self, double* out)
     return true;
 }
 
+// self.step_ms
+static bool self_step_ms(py_Ref self, double* out)
+{
+    if (own_method(self, "_clocking", N_step_ms, N_own_step_ms)) return step_ms(self, out);
+    return py_getattr(self, N_step_ms) && py_castfloat(py_retval(), out);
+}
+
 static bool swing_ms(py_Ref self, py_i64 n, double* out)
 {
     *out = 0.0;
     if (n % 2 == 0) return true;
     double swing, length;
-    if (!attr_float(self, N_swing, &swing) || !step_ms(self, &length)) return false;
+    if (!attr_float(self, N_swing, &swing) || !self_step_ms(self, &length)) return false;
     *out = length * fmin(fmax(swing, 0.0), 0.9);
     return true;
 }
@@ -163,6 +169,12 @@ static bool stop(py_Ref self)
     set_running(self, false);
     py_TValue clock;
     return attr(self, N_clock, &clock) && call_method(&clock, N_unset, 0, NULL) && drop(self);
+}
+
+// self.stop()
+static bool self_stop(py_Ref self)
+{
+    return own_method(self, "_clocking", N_stop, N_own_stop) ? stop(self) : call_method(self, N_stop, 0, NULL);
 }
 
 static bool clock_delay(py_Ref self, double ms)
@@ -193,7 +205,7 @@ static bool follow(py_Ref self, Metro* m, py_Ref transport, double now, bool* pl
     py_setdict(self, N_bpm, &tempo);
     if (!py_castfloat(&tempo, &bpm)) return false;
     if (!call_method(transport, N_getticks, 0, NULL) || !py_castfloat(py_retval(), &ticks)) return false;
-    if (!step_ms(self, &length)) return false;
+    if (!self_step_ms(self, &length)) return false;
     double ticks_per_ms = bpm * TICKS_PER_BEAT / 60000.0, earliest = now;
     if (!m->anchored) {
         // It started up to POLL ago: play the steps since then late, not never.
@@ -216,7 +228,7 @@ static bool follow(py_Ref self, Metro* m, py_Ref transport, double now, bool* pl
     double zero = now - ticks / ticks_per_ms, swing;
     py_i64 n = (py_i64)fmax(floor((earliest - zero) / length), 0.0);
     for (;; n++) {
-        if (!swing_ms(self, n, &swing)) return false;
+        if (!vm_timeout_check() || !swing_ms(self, n, &swing)) return false;
         if (zero + n * length + swing >= earliest - 0.001) break;
     }
     py_TValue value;
@@ -239,11 +251,11 @@ static bool refill(py_Ref self, Metro* m)
         if (!plays) return clock_delay(self, POLL);
     }
     while (running(self)) {
-        if (!attr_float(self, N_lookahead, &lookahead)) return false;
+        if (!vm_timeout_check() || !attr_float(self, N_lookahead, &lookahead)) return false;
         if (!(m->next < now + lookahead + 0.5)) break;
         double time = m->next, length, swing;
         py_TValue n, value, step;
-        if (!attr(self, N_n, &n) || !py_checkint(&n) || !step_ms(self, &length)) return false;
+        if (!attr(self, N_n, &n) || !py_checkint(&n) || !self_step_ms(self, &length)) return false;
         py_newint(&value, py_toint(&n) + 1);
         py_setdict(self, N_n, &value);
         m->next += length;
@@ -271,7 +283,7 @@ static bool Metro_refill(int argc, py_Ref argv)
         int alive = py_bool(py_retval());
         if (alive < 0) return false;
         if (!alive) {           // the object was deleted, or its script reloaded
-            if (!stop(self)) return false;
+            if (!self_stop(self)) return false;
             py_newnone(py_retval());
             return true;
         }
@@ -285,7 +297,7 @@ static bool Metro_refill(int argc, py_Ref argv)
     py_TValue exc = *py_retval();
     py_clearexc(p0);
     py_push(&exc);
-    if (!stop(self)) return false;
+    if (!self_stop(self)) return false;
     exc = *py_peek(-1);
     py_pop();
     return py_raise(&exc);
@@ -302,7 +314,7 @@ static bool Metro__new__(int argc, py_Ref argv)
 static bool Metro__init__(int argc, py_Ref argv)
 {
     py_Ref self = py_arg(0);
-    if (py_isnone(py_getdict(py_getmodule("clocking"), N_api))) {
+    if (py_isnone(py_getdict(py_getmodule("_clocking"), N_api))) {
         return RuntimeError("Metro needs api, which a Worker does not have");
     }
     const py_Name names[] = {N_step, N_bpm, N_division, N_swing, N_lookahead, N_transport};
@@ -333,7 +345,7 @@ static bool Metro_start(int argc, py_Ref argv)
     py_Ref self = py_arg(0);
     Metro* m = py_touserdata(self);
     double length;
-    if (!stop(self) || !step_ms(self, &length)) return false;
+    if (!self_stop(self) || !self_step_ms(self, &length)) return false;
     set_running(self, true);
     py_setdict(self, N_n, py_arg(1));
     if (!time_now(&m->next)) return false;
@@ -349,16 +361,21 @@ static bool Metro_stop(int argc, py_Ref argv)
     return true;
 }
 
-// send(self, time, outlet, message, *args): positional only
+// send(self, time, outlet, message, *args)
 static bool Metro_send(int argc, py_Ref argv)
 {
-    if (argc < 4) return TypeError("send() takes a time, an outlet and a message");
     py_TValue outlets;
     if (!attr(py_arg(0), N_outlets, &outlets)) return false;
     int i = 0, n = py_list_len(&outlets);
     while (i < n && !py_isidentical(py_list_getitem(&outlets, i), py_arg(2))) i++;
     if (i == n) py_list_append(&outlets, py_arg(2));
-    if (!call_api(N_schedule, argc - 1, py_arg(1))) return false;
+    if (!py_getattr(py_getdict(py_getmodule("_clocking"), N_api), N_schedule)) return false;
+    py_push(py_retval());
+    py_pushnil();
+    int extra = py_tuple_len(py_arg(4));
+    for (i = 1; i < 4; i++) py_push(py_arg(i));
+    for (i = 0; i < extra; i++) py_push(py_tuple_getitem(py_arg(4), i));
+    if (!py_vectorcall((uint16_t)(3 + extra), 0)) return false;
     py_newnone(py_retval());
     return true;
 }
@@ -395,6 +412,10 @@ void cmod_init_clocking(py_GlobalRef mod)
     N_getstate = py_name("getstate");
     N_getticks = py_name("getticks");
     N_tempo = py_name("tempo");
+    N_stop = py_name("stop");
+    N_own_stop = py_name("_stop");
+    N_step_ms = py_name("step_ms");
+    N_own_step_ms = py_name("_step_ms");
 
     py_TValue none;
     py_newnone(&none);
@@ -409,8 +430,10 @@ void cmod_init_clocking(py_GlobalRef mod)
     py_bindproperty(type, "step_ms", Metro_step_ms, NULL);
     py_bind(py_tpobject(type), "start(self, n=0)", Metro_start);
     py_bindmethod(type, "stop", Metro_stop);
-    py_bindmethod(type, "send", Metro_send);
+    py_bind(py_tpobject(type), "send(self, time, outlet, message, *args)", Metro_send);
     py_bindmethod(type, "_refill", Metro_refill);
-    py_bindfunc(mod, "beats", clocking_beats);
-    py_bindfunc(mod, "ms", clocking_ms);
+    own_save(mod, type, N_stop, N_own_stop);
+    own_save(mod, type, N_step_ms, N_own_step_ms);
+    py_bind(mod, "beats(value)", clocking_beats);
+    py_bind(mod, "ms(value, bpm)", clocking_ms);
 }

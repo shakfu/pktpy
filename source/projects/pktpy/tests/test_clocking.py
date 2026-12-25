@@ -211,6 +211,35 @@ def test_error_stops():
     assert raises(ValueError, metro.start) and not metro.running
 
 
+class Slow(clocking.Metro):
+    stops = 0
+
+    @property
+    def step_ms(self):
+        return 200.0
+
+    def stop(self):
+        self.stops += 1
+        super().stop()
+
+
+def test_override():
+    """start() and errors call an overridden stop(), and the steps use step_ms"""
+    api, metro, out, calls = setup()
+    slow = Slow(None)
+
+    def step(n, time):
+        if n == 3:
+            raise KeyError('x')
+        slow.send(time, out, n)
+    slow.step = step
+    slow.start()
+    assert slow.stops == 1
+    assert raises(KeyError, api.run, 1700)
+    assert slow.stops == 2 and not slow.running
+    assert sent(api) == [(1000.0, 0), (1200.0, 1), (1400.0, 2)], str(sent(api))
+
+
 def test_outlet_gone():
     """A reloaded script's old Metro stops without an error"""
     api, metro, out, calls = setup()

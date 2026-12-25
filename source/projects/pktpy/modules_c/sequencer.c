@@ -1,11 +1,12 @@
-// sequencer.c: C variant of modules/sequencer.py, with the same algorithms.
+// sequencer.c: _sequencer, the C variant of modules/sequencer.py, with the same algorithms.
 //
-// Attributes are in the object's __dict__, so scripts can set them. play() does not
-// call at(), so a subclass that overrides at() must override play() too.
+// Attributes are in the object's __dict__, so scripts can set them. play() and
+// transpose() call at() and map() only if a script has overridden them.
 
 #include "cmod.h"
 
-static py_Name N_steps, N_velocity, N_gate, N_chance, N_repeat, N_step_ms, N_send, N_random, N_Pattern;
+static py_Name N_steps, N_velocity, N_gate, N_chance, N_repeat, N_step_ms, N_send, N_random, N_Pattern, N_at, N_own_at,
+    N_map, N_own_map;
 
 static bool attr(py_Ref self, py_Name name, py_TValue* out)
 {
@@ -33,6 +34,16 @@ static bool cycle_attr(py_Ref self, py_Name name, py_i64 n, py_TValue* out)
     return attr(self, name, &value) && cycle(&value, n, out);
 }
 
+// The steps, as a list or tuple: a script can set another iterable
+static bool steps_attr(py_Ref self, py_TValue* out)
+{
+    if (!attr(self, N_steps, out)) return false;
+    if (py_islist(out) || py_istuple(out)) return true;
+    if (!seq_make(out)) return false;
+    py_setdict(self, N_steps, out);
+    return true;
+}
+
 typedef struct {
     py_TValue pitches;      // the step: a pitch, a list or a tuple
     py_TValue velocity;
@@ -44,7 +55,7 @@ static bool step_get(py_Ref self, py_i64 n, Step* out)
 {
     py_TValue steps, value;
     out->repeat = 0;
-    if (!attr(self, N_steps, &steps)) return false;
+    if (!steps_attr(self, &steps)) return false;
     py_Ref items;
     int len = seq_get(&steps, &items);
     if (len < 0) return false;
@@ -109,7 +120,6 @@ static bool Pattern__len__(int argc, py_Ref argv)
 // at(self, n)
 static bool Pattern_at(int argc, py_Ref argv)
 {
-    PY_CHECK_ARGC(2);
     PY_CHECK_ARG_TYPE(1, tp_int);
     Step s;
     if (!step_get(py_arg(0), py_toint(py_arg(1)), &s)) return false;
@@ -117,6 +127,7 @@ static bool Pattern_at(int argc, py_Ref argv)
     int n = step_pitches(&s, &pitches);
     py_newlist(py_retval());
     for (py_i64 i = 0; i < s.repeat; i++) {
+        if (!loop_check(i)) return false;
         for (int j = 0; j < n; j++) {
             py_Ref note = py_newtuple(py_list_emplace(py_retval()), 4);
             py_newfloat(&note[0], (double)i / s.repeat);
@@ -128,30 +139,79 @@ static bool Pattern_at(int argc, py_Ref argv)
     return true;
 }
 
+// Push metro.send; then push its arguments, and call it with py_vectorcall()
+static bool push_send(py_Ref metro)
+{
+    py_push(metro);
+    if (py_pushmethod(N_send)) return true;
+    if (!py_getattr(metro, N_send)) return false;
+    py_pop();
+    py_push(py_retval());
+    py_pushnil();
+    return true;
+}
+
+// play() with the notes of an overridden at()
+static bool play_notes(py_Ref argv, py_Ref step_ms)
+{
+    py_push(step_ms);
+    py_StackRef length = py_peek(-1);
+    if (!py_getattr(py_arg(0), N_at)) return false;
+    py_TValue at = *py_retval();
+    if (!py_call(&at, 1, py_arg(1))) return false;
+    py_push(py_retval());
+    py_StackRef notes = py_peek(-1);
+    if (!seq_make(notes)) return false;
+    py_Ref items, note;
+    for (int i = 0; i < seq_get(notes, &items); i++) {
+        if (!loop_check(i)) return false;
+        py_push(&items[i]);
+        py_StackRef item = py_peek(-1);
+        if (!seq_make(item)) return false;
+        if (seq_get(item, &note) != 4) {
+            return ValueError("at() must give (offset, pitch, velocity, gate) for each note");
+        }
+        if (!push_send(py_arg(3))) return false;
+        if (!py_binarymul(&note[0], length)) return false;
+        py_push(py_retval());
+        if (!py_binaryadd(py_arg(2), py_peek(-1))) return false;
+        *py_peek(-1) = *py_retval();
+        py_push(py_arg(4));
+        py_newstr(py_pushtmp(), "list");
+        py_push(&note[1]);
+        py_push(&note[2]);
+        if (!py_binarymul(&note[3], length)) return false;
+        py_push(py_retval());
+        if (!py_vectorcall(6, 0)) return false;
+        py_pop();
+    }
+    py_shrink(2);
+    py_newnone(py_retval());
+    return true;
+}
+
 // play(self, n, time, metro, outlet)
 static bool Pattern_play(int argc, py_Ref argv)
 {
-    PY_CHECK_ARGC(5);
-    PY_CHECK_ARG_TYPE(1, tp_int);
+    if (!py_getattr(py_arg(3), N_step_ms)) return false;
+    if (!own_method(py_arg(0), "_sequencer", N_at, N_own_at)) {
+        py_TValue step_ms = *py_retval();
+        return play_notes(argv, &step_ms);
+    }
     double time, length;
+    if (!py_castfloat(py_retval(), &length)) return false;
+    PY_CHECK_ARG_TYPE(1, tp_int);
     if (!py_castfloat(py_arg(2), &time)) return false;
-    if (!py_getattr(py_arg(3), N_step_ms) || !py_castfloat(py_retval(), &length)) return false;
     Step s;
     if (!step_get(py_arg(0), py_toint(py_arg(1)), &s)) return false;
-    if (s.repeat > 0) py_push(&s.pitches);      // send() may run Python: keep them alive
-    if (s.repeat > 0) py_push(&s.velocity);
+    py_push(s.repeat > 0 ? &s.pitches : py_None());     // send() may run Python: keep them alive
+    py_push(s.repeat > 0 ? &s.velocity : py_None());
     for (py_i64 i = 0; i < s.repeat; i++) {
         py_Ref pitches;
-        int n = step_pitches(&s, &pitches);     // again: send() may change the list
-        for (int j = 0; j < n; j++) {
+        if (!loop_check(i)) return false;
+        for (int j = 0; j < step_pitches(&s, &pitches); j++) {      // send() may change the list
             py_TValue pitch = pitches[j];
-            py_push(py_arg(3));
-            if (!py_pushmethod(N_send)) {
-                if (!py_getattr(py_arg(3), N_send)) return false;
-                py_pop();
-                py_push(py_retval());
-                py_pushnil();
-            }
+            if (!push_send(py_arg(3))) return false;
             py_newfloat(py_pushtmp(), time + (double)i / s.repeat * length);
             py_push(py_arg(4));
             py_newstr(py_pushtmp(), "list");
@@ -159,10 +219,9 @@ static bool Pattern_play(int argc, py_Ref argv)
             py_push(&s.velocity);
             py_newfloat(py_pushtmp(), s.gate / s.repeat * length);
             if (!py_vectorcall(6, 0)) return false;
-            n = step_pitches(&s, &pitches);
         }
     }
-    if (s.repeat > 0) py_shrink(2);
+    py_shrink(2);
     py_newnone(py_retval());
     return true;
 }
@@ -176,7 +235,7 @@ static bool pattern_with(py_Ref self)
     py_TValue v[4];
     if (!attr(self, N_velocity, &v[0]) || !attr(self, N_gate, &v[1]) || !attr(self, N_chance, &v[2])
         || !attr(self, N_repeat, &v[3])) return false;
-    py_newobject(py_retval(), py_gettype("sequencer", N_Pattern), -1, 0);
+    py_newobject(py_retval(), py_gettype("_sequencer", N_Pattern), -1, 0);
     pattern_set(py_retval(), py_peek(-1), &v[0], &v[1], &v[2], &v[3]);
     py_pop();
     return true;
@@ -185,7 +244,7 @@ static bool pattern_with(py_Ref self)
 static int steps_get(py_Ref self, py_Ref* items)
 {
     py_TValue steps;
-    return attr(self, N_steps, &steps) ? seq_get(&steps, items) : -1;
+    return steps_attr(self, &steps) ? seq_get(&steps, items) : -1;
 }
 
 // rotate(self, n=1)
@@ -220,10 +279,10 @@ static bool Pattern_reverse(int argc, py_Ref argv)
 // then(self, other)
 static bool Pattern_then(int argc, py_Ref argv)
 {
-    PY_CHECK_ARGC(2);
     py_Ref a, b;
-    if (!py_checkinstance(py_arg(1), py_gettype("sequencer", N_Pattern))) return false;
-    int na = steps_get(py_arg(0), &a), nb = steps_get(py_arg(1), &b);
+    if (!py_getattr(py_arg(1), N_steps)) return false;      // also a sequencer.Pattern
+    py_TValue other = *py_retval();
+    int na = steps_get(py_arg(0), &a), nb = seq_get(&other, &b);
     if (na < 0 || nb < 0) return false;
     py_StackRef out = py_pushtmp();
     py_newlistn(out, na + nb);
@@ -242,7 +301,7 @@ static bool map_pitch(py_Ref fn, py_Ref by, py_TValue pitch)
 static bool map_steps(py_Ref self, py_Ref fn, py_Ref by)
 {
     py_TValue value;
-    if (!attr(self, N_steps, &value)) return false;
+    if (!steps_attr(self, &value)) return false;
     py_push(&value);                    // fn can run Python: keep both lists on the stack
     py_StackRef steps = py_peek(-1);
     py_StackRef out = py_pushtmp();
@@ -251,6 +310,7 @@ static bool map_steps(py_Ref self, py_Ref fn, py_Ref by)
     int n = seq_get(steps, &items);
     if (n < 0) return false;
     for (int i = 0; i < n && i < seq_get(steps, &items); i++) {
+        if (!loop_check(i)) return false;
         py_TValue step = items[i];
         if (py_isnone(&step)) {
             py_list_append(out, &step);
@@ -277,14 +337,22 @@ static bool map_steps(py_Ref self, py_Ref fn, py_Ref by)
 
 static bool Pattern_map(int argc, py_Ref argv)
 {
-    PY_CHECK_ARGC(2);
     return map_steps(py_arg(0), py_arg(1), NULL);
 }
 
 static bool Pattern_transpose(int argc, py_Ref argv)
 {
-    PY_CHECK_ARGC(2);
-    return map_steps(py_arg(0), NULL, py_arg(1));
+    if (own_method(py_arg(0), "_sequencer", N_map, N_own_map)) return map_steps(py_arg(0), NULL, py_arg(1));
+    // self.map(add), where add(pitch) is pitch + semitones
+    if (!py_eval("lambda semitones: lambda pitch: pitch + semitones", NULL)) return false;
+    py_TValue make = *py_retval();
+    if (!py_call(&make, 1, py_arg(1))) return false;
+    py_push(py_retval());
+    if (!py_getattr(py_arg(0), N_map)) return false;
+    py_TValue map = *py_retval();
+    if (!py_call(&map, 1, py_peek(-1))) return false;
+    py_pop();
+    return true;
 }
 
 // ----------------------------------------------------------------------------
@@ -296,10 +364,10 @@ static bool sequencer_euclid(int argc, py_Ref argv)
         if (!py_checkint(py_arg(i))) return false;
     }
     py_i64 hits = py_toint(py_arg(0)), steps = py_toint(py_arg(1)), rotation = py_toint(py_arg(2));
-    if (steps < 0) steps = 0;
-    py_newlistn(py_retval(), (int)steps);
+    py_newlist(py_retval());
     for (py_i64 i = 0; i < steps; i++) {
-        py_newint(py_list_getitem(py_retval(), (int)i), int_mod((i + rotation) * hits, steps) < hits);
+        if (!loop_check(i)) return false;
+        py_newint(py_list_emplace(py_retval()), int_mod((i + rotation) * hits, steps) < hits);
     }
     return true;
 }
@@ -308,7 +376,7 @@ static bool sequencer_euclid(int argc, py_Ref argv)
 static bool sequencer_rhythm(int argc, py_Ref argv)
 {
     py_Ref hits;
-    int n = seq_get(py_arg(0), &hits);
+    int n = seq_make(py_arg(0)) ? seq_get(py_arg(0), &hits) : -1;
     if (n < 0) return false;
     py_StackRef out = py_pushtmp();
     py_newlist(out);
@@ -321,7 +389,7 @@ static bool sequencer_rhythm(int argc, py_Ref argv)
         if (hit && !cycle(py_arg(1), count++, &pitch)) return false;
         py_list_append(out, &pitch);
     }
-    py_newobject(py_retval(), py_gettype("sequencer", N_Pattern), -1, 0);
+    py_newobject(py_retval(), py_gettype("_sequencer", N_Pattern), -1, 0);
     pattern_set(py_retval(), out, py_arg(2), py_arg(3), py_arg(4), py_arg(5));
     py_pop();
     return true;
@@ -338,19 +406,25 @@ void cmod_init_sequencer(py_GlobalRef mod)
     N_send = py_name("send");
     N_random = py_name("random");
     N_Pattern = py_name("Pattern");
+    N_at = py_name("at");
+    N_own_at = py_name("_at");
+    N_map = py_name("map");
+    N_own_map = py_name("_map");
 
     py_Type type = py_newtype("Pattern", tp_object, mod, NULL);
     py_setdict(mod, N_Pattern, py_tpobject(type));
     py_bind(py_tpobject(type), "__new__(cls, *args, **kwargs)", Pattern__new__);
     py_bind(py_tpobject(type), "__init__(self, steps, velocity=100, gate=0.5, chance=1.0, repeat=1)", Pattern__init__);
     py_bindmethod(type, "__len__", Pattern__len__);
-    py_bindmethod(type, "at", Pattern_at);
-    py_bindmethod(type, "play", Pattern_play);
+    py_bind(py_tpobject(type), "at(self, n)", Pattern_at);
+    py_bind(py_tpobject(type), "play(self, n, time, metro, outlet)", Pattern_play);
     py_bind(py_tpobject(type), "rotate(self, n=1)", Pattern_rotate);
     py_bindmethod(type, "reverse", Pattern_reverse);
-    py_bindmethod(type, "then", Pattern_then);
-    py_bindmethod(type, "map", Pattern_map);
-    py_bindmethod(type, "transpose", Pattern_transpose);
+    py_bind(py_tpobject(type), "then(self, other)", Pattern_then);
+    py_bind(py_tpobject(type), "map(self, fn)", Pattern_map);
+    py_bind(py_tpobject(type), "transpose(self, semitones)", Pattern_transpose);
+    own_save(mod, type, N_at, N_own_at);
+    own_save(mod, type, N_map, N_own_map);
     py_bind(mod, "euclid(hits, steps, rotation=0)", sequencer_euclid);
     py_bind(mod, "rhythm(hits, pitches, velocity=100, gate=0.5, chance=1.0, repeat=1)", sequencer_rhythm);
 }

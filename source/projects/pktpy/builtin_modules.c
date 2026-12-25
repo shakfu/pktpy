@@ -1,6 +1,7 @@
 // builtin_modules.c: see builtin_modules.h.
 
 #include "builtin_modules.h"
+#include "modules_c/cmod.h"
 
 #include <string.h>
 
@@ -33,5 +34,5 @@ py_GlobalRef builtin_lazyimport(const char* path)
         }
         return mod;
     }
-    return NULL;
+    return cmod_lazyimport(path);
 }

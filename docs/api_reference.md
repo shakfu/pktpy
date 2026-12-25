@@ -1636,6 +1636,7 @@ These modules need no files or installation. `import` finds a built-in module be
 | `clocking` | Steps in time, free or with the transport; see below |
 | `sequencer` | Patterns of notes, Euclidean rhythm; see below |
 | `music` | Scales, chords and note names; see below |
+| `_clocking`, `_sequencer`, `_music` | The same three in C; see below |
 | `easing` | 31 curves for ramps: `easing.InOutSine(0.25)` is 0.146 |
 | `array2d` | Grids: step sequencers, cellular automata |
 | `vmath` | Vectors, matrices and colours |
@@ -1651,6 +1652,22 @@ These modules need no files or installation. `import` finds a built-in module be
 **Warning:** `json.loads()` runs its text as Python code. Do not use it on files or messages you do not trust.
 
 `examples/pktpy_ext/life.py` uses `array2d`, `easing` and `music`.
+
+### C variants
+
+`_clocking`, `_sequencer` and `_music` have the same functions and classes as the modules without the underscore, and give the same results. They are usually 3 to 20 times faster. The modules without the underscore are the default: they never use the C variants by themselves.
+
+```python
+import _clocking as clocking
+from _sequencer import Pattern
+```
+
+- Use them for many `Metro` objects at once, or in `[pktpy_ext @thread scheduler]` with `lookahead=0`. With lookahead, both variants play equally on time.
+- Objects of both variants work together.
+- Each module has its own tables: a scale added to `music.SCALES` is not in `_music.SCALES`.
+- `@timeout` also stops the C variants.
+
+`docs/dev/modules_in_c.md` has the measurements.
 
 ### clocking
 

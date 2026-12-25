@@ -4,8 +4,7 @@
 // loop. The runs of both variants alternate. The api module is a stub in C, as in Max;
 // Metro's time does not include Max's own work. argv[1]: runs
 
-#include "builtin_modules.h"
-#include "modules_c/cmod.h"
+#include "import_c.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -121,7 +120,7 @@ static double run_case(int vm, int i, int n)
 
 int main(int argc, char** argv)
 {
-    py_GlobalRef (*imports[])(const char*) = {builtin_lazyimport, cmod_lazyimport};
+    py_GlobalRef (*imports[])(const char*) = {builtin_lazyimport, import_c};
     double load[2][3], best[2][COUNT];
     const char* names[] = {"clocking", "music", "sequencer"};
     int runs = argc > 1 ? atoi(argv[1]) : 100;
