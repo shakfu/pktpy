@@ -100,7 +100,7 @@ jobs:
           cp -R examples/pktpy examples/pktpy_ext "$pkg/examples/"
           cp -R patchers/pktpy patchers/pktpy_ext "$pkg/patchers/"
           cp -R docs/refpages docs/api_reference.md "$pkg/docs/"
-          cp README.md LICENSE CHANGELOG.md "$pkg/"
+          cp -R README.md LICENSE CHANGELOG.md media "$pkg/"
           python3 - "$pkg/package-info.json" <<'PY'
           import json, os, sys
           info = {

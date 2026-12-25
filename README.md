@@ -95,6 +95,8 @@ Outlets, left to right:
 [pktpy_ext my_script.py]
 ```
 
+<img src="media/pktpy_ext.png" alt="The pktpy_ext help patch: a pktpy_ext object running simple.py, with the script open in pktpy_code" width="700">
+
 ```python
 import api
 
@@ -156,6 +158,8 @@ Each `pktpy` and `pktpy_ext` object has its own global names. Objects with the s
 
 `[pktpy_code]` is an editor box with Python highlighting; connect its outlet to a `pktpy`. Cmd-Return sends the block at the caret, Shift-Return the line. It is built without a language server (`PYC_LSP` OFF), since Python language servers complete against CPython, not pocketpy.
 
+<img src="media/pktpy_code.png" alt="The pktpy_code help patch: a Python editor connected to a pktpy object" width="600">
+
 To edit a `pktpy_ext` script in it, give both boxes the same file. No patch cord is needed:
 
 ```text
@@ -166,6 +170,12 @@ To edit a `pktpy_ext` script in it, give both boxes the same file. No patch cord
 Right-click the editor and choose "Save to .py" to reload the script. A reload resets the script's state. Leave `@autowrite` off: it saves 400 ms after each edit, so it would load unfinished code. `patchers/pktpy_ext/live_edit.maxpat` is an example.
 
 `[pktpy_repl @pktpy <name>]` is a console that runs code through the `pktpy` with that `@name`; the first `pktpy` without `@name` is `__main__`. If two have the same name, the first keeps it.
+
+<img src="media/pktpy_repl.png" alt="The pktpy_repl help patch: a console that fills the Max dictionary api_demo" width="700">
+
+The console above fills the Max dictionary `api_demo`. Double-clicking `[dict api_demo]` shows the result:
+
+<img src="media/dict_editor.png" alt="Max's dictionary editor showing the values set from Python" width="450">
 
 ### Timing and threads
 
