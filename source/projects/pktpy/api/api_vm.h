@@ -14,6 +14,7 @@
 #include "ext.h"
 #include "ext_systhread.h"
 #include "pocketpy.h"
+#include "vm_timeout.h"
 
 #define VM_MAIN      0
 #define VM_SCHEDULER 15  // the last: pkpy.ComputeThread users start from 1
@@ -75,6 +76,7 @@ static bool api_vm_allowed(int vm) {
 typedef struct Callback {
     void* obj;
     int vm;
+    long timeout;       // of the code that made the object, in ms; 0: none
     struct Callback* next;
 } Callback;
 
@@ -95,7 +97,7 @@ static Callback* callback_new(void* obj) {
     if (!cb && !(cb = malloc(sizeof(Callback)))) {
         return NULL;
     }
-    *cb = (Callback){obj, py_currentvm(), NULL};
+    *cb = (Callback){obj, py_currentvm(), vm_timeout_current(), NULL};
     return cb;
 }
 

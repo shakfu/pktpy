@@ -14,6 +14,8 @@ file(GLOB PROJECT_SRC
 	"*.c"
     "*.cpp"
 )
+# In the pktpy_vm library: they need pocketpy's definitions.
+list(FILTER PROJECT_SRC EXCLUDE REGEX "/(vm_timeout|builtin_modules)\\.c$")
 
 include_directories( 
 	"${MAX_SDK_INCLUDES}"
@@ -37,7 +39,7 @@ target_include_directories(
 target_link_libraries(
     ${PROJECT_NAME}
     PUBLIC
-    pocketpy
+    pktpy_vm
 )
 
 
@@ -66,6 +68,27 @@ target_include_directories(pktpy_convert_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR
 target_link_libraries(pktpy_convert_test PRIVATE pocketpy)
 add_test(NAME pktpy_convert_test COMMAND pktpy_convert_test)
 
+add_executable(pktpy_timeout_test tests/vm_timeout_test.c)
+target_link_libraries(pktpy_timeout_test PRIVATE pktpy_vm)
+add_test(NAME pktpy_timeout_test COMMAND pktpy_timeout_test)
+
+# The tests of modules/ in pocketpy, also with the variants in modules_c/; pytest runs
+# them in CPython.
+add_executable(pktpy_modules_test tests/modules_test.c)
+target_link_libraries(pktpy_modules_test PRIVATE pktpy_vm pktpy_modules_c)
+foreach(module clocking music sequencer)
+    add_test(NAME pktpy_${module}_test
+        COMMAND pktpy_modules_test ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_${module}.py)
+    add_test(NAME pktpy_${module}_c_test
+        COMMAND pktpy_modules_test ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_${module}.py c)
+endforeach()
+add_executable(pktpy_modules_diff_test tests/modules_diff_test.c)
+target_link_libraries(pktpy_modules_diff_test PRIVATE pktpy_vm pktpy_modules_c)
+add_test(NAME pktpy_modules_diff_test
+    COMMAND pktpy_modules_diff_test ${CMAKE_CURRENT_SOURCE_DIR}/tests/modules_diff.py)
+add_executable(pktpy_modules_bench EXCLUDE_FROM_ALL tests/modules_bench.c)
+target_link_libraries(pktpy_modules_bench PRIVATE pktpy_vm pktpy_modules_c)
+
 add_executable(pktpy_preset_test tests/preset_test.c)
 add_test(NAME pktpy_preset_test COMMAND pktpy_preset_test)
 
@@ -81,13 +104,15 @@ add_test(NAME pktpy_deferred_test COMMAND pktpy_deferred_test)
 if (NOT WIN32)
     file(GLOB_RECURSE POCKETPY_CHECKED_SRC ${THIRDPARTY_DEPS}/pocketpy/src/*.c)
     add_executable(pktpy_api_test EXCLUDE_FROM_ALL
-        tests/api_test.c tests/api_test_stubs.c deferred.c object_module.c ${POCKETPY_CHECKED_SRC})
+        tests/api_test.c tests/api_test_stubs.c deferred.c object_module.c
+        vm_timeout.c builtin_modules.c ${POCKETPY_CHECKED_SRC})
+    add_dependencies(pktpy_api_test pktpy_vm)    # makes the module headers
     target_include_directories(pktpy_api_test PRIVATE
-        ${CMAKE_CURRENT_SOURCE_DIR} ${THIRDPARTY_DEPS}/pocketpy/include
+        ${CMAKE_CURRENT_SOURCE_DIR} ${PKTPY_GENERATED} ${THIRDPARTY_DEPS}/pocketpy/include
         ${MAX_SDK_INCLUDES} ${MAX_SDK_MSP_INCLUDES} ${MAX_SDK_JIT_INCLUDES})
     target_compile_definitions(pktpy_api_test PRIVATE
         PK_ENABLE_OS=1 PK_ENABLE_THREADS=1 PK_ENABLE_DETERMINISM=1
-        PK_ENABLE_WATCHDOG=0 PK_ENABLE_CUSTOM_SNAME=0 PK_ENABLE_DLL=1)
+        PK_ENABLE_WATCHDOG=1 PK_ENABLE_CUSTOM_SNAME=0 PK_ENABLE_DLL=1)
     target_compile_options(pktpy_api_test PRIVATE -UNDEBUG -O1 -g -w -fsanitize=address)
     target_link_options(pktpy_api_test PRIVATE -fsanitize=address)
     add_test(NAME pktpy_api_test COMMAND pktpy_api_test)

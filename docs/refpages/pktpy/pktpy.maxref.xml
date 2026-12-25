@@ -130,6 +130,10 @@
 			<digest>Code to run when a preset is stored</digest>
 			<description>Runs when a connected preset object stores a slot. The code saves state with api.preset_store().</description>
 		</attribute>
+		<attribute name="timeout" get="1" set="1" type="int" size="1">
+			<digest>Stop code that runs too long</digest>
+			<description>Limit in milliseconds for each message, callback and pktpy_repl input. Code that runs longer raises TimeoutError, so an endless loop does not hang Max. One long built-in call is not interrupted. 0 (default) sets no limit.</description>
+		</attribute>
 		<attribute name="debug" get="1" set="1" type="int" size="1">
 			<digest>Post trace messages</digest>
 			<description>When on, posts a trace of each message to the Max console.</description>

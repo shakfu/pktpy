@@ -75,7 +75,43 @@ if (MSVC)
 endif ()
 
 # build shared thirdparty dependencies
+# The watchdog is used by vm_timeout.c.
+set(PK_ENABLE_WATCHDOG ON CACHE BOOL "" FORCE)
 add_subdirectory(${THIRDPARTY_DEPS})
+
+# modules/*.py as C arrays, for builtin_modules.c
+set(PKTPY_SHARED ${CMAKE_SOURCE_DIR}/source/projects/pktpy)
+set(PKTPY_GENERATED ${CMAKE_BINARY_DIR}/generated)
+set(PKTPY_MODULE_HEADERS "")
+foreach(module clocking music sequencer)
+    set(header ${PKTPY_GENERATED}/${module}_source.h)
+    add_custom_command(
+        OUTPUT ${header}
+        COMMAND ${CMAKE_COMMAND} -DINPUT=${PKTPY_SHARED}/modules/${module}.py -DNAME=${module}_source
+            -DOUTPUT=${header} -P ${CMAKE_SOURCE_DIR}/source/scripts/embed.cmake
+        DEPENDS ${PKTPY_SHARED}/modules/${module}.py ${CMAKE_SOURCE_DIR}/source/scripts/embed.cmake
+    )
+    list(APPEND PKTPY_MODULE_HEADERS ${header})
+endforeach()
+
+# Used by pktpy and pktpy_ext, with pocketpy's definitions
+add_library(pktpy_vm STATIC
+    ${PKTPY_SHARED}/vm_timeout.c ${PKTPY_SHARED}/builtin_modules.c ${PKTPY_MODULE_HEADERS})
+set_target_properties(pktpy_vm PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON POSITION_INDEPENDENT_CODE ON)
+target_include_directories(pktpy_vm PUBLIC ${PKTPY_SHARED} PRIVATE ${PKTPY_GENERATED})
+target_compile_definitions(pktpy_vm PRIVATE $<TARGET_PROPERTY:pocketpy,COMPILE_DEFINITIONS>)
+target_compile_options(pktpy_vm PRIVATE $<TARGET_PROPERTY:pocketpy,COMPILE_OPTIONS>)
+target_link_libraries(pktpy_vm PUBLIC pocketpy)
+
+# C variants of modules/*.py, compared with them by the tests. Not in the externals:
+# see docs/dev/modules_in_c.md. -O2 as pocketpy.
+add_library(pktpy_modules_c STATIC EXCLUDE_FROM_ALL
+    ${PKTPY_SHARED}/modules_c/clocking.c ${PKTPY_SHARED}/modules_c/cmod.c
+    ${PKTPY_SHARED}/modules_c/music.c ${PKTPY_SHARED}/modules_c/sequencer.c)
+set_target_properties(pktpy_modules_c PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON)
+target_include_directories(pktpy_modules_c PUBLIC ${PKTPY_SHARED})
+target_compile_options(pktpy_modules_c PRIVATE "$<$<NOT:$<C_COMPILER_ID:MSVC>>:-O2;-ffp-contract=off>")
+target_link_libraries(pktpy_modules_c PUBLIC pocketpy)
 
 enable_testing()
 

@@ -32,7 +32,11 @@ static void clock_run(Callback* cb) {
         py_StackRef p0 = py_peek(0);
         py_push(py_getslot(&clock_obj->self, 0));
         py_pushnil();
-        if (!py_vectorcall(0, 0)) {
+        vm_timeout timeout;
+        vm_timeout_begin(&timeout, cb->timeout);
+        bool ok = py_vectorcall(0, 0);
+        vm_timeout_end(&timeout);
+        if (!ok) {
             py_printexc();
             py_clearexc(p0);
         }

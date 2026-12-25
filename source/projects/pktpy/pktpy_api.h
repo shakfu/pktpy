@@ -580,14 +580,17 @@ static bool api_object_notify(int argc, py_Ref argv) {
 // Defer functions (module-level)
 
 // The call is kept in api._deferred until it runs (deferred.c): the GC sees
-// it there, and Max's defer carries only its id and VM. defer passes the owner as the
+// it there, and Max's defer carries only its id, VM and @timeout. defer passes the owner as the
 // method's first argument; the bridge does not use it.
 static void defer_callback_bridge(t_object* owner, t_symbol* s, short argc, t_atom* argv) {
     int vm = (int)atom_getlong(argv + 1);
     int prev = api_vm_enter(vm);
     py_GlobalRef mod = py_getmodule("api");
     if (mod != NULL) {
+        vm_timeout timeout;
+        vm_timeout_begin(&timeout, (long)atom_getlong(argv + 2));
         pktpy_deferred_run(mod, atom_getlong(argv));
+        vm_timeout_end(&timeout);
     }
     api_vm_leave(vm, prev);
 }
@@ -610,13 +613,14 @@ static bool api_defer_impl(int argc, py_Ref argv, bool low) {
     if (id < 0) {
         return RuntimeError("defer: could not store the callback");
     }
-    t_atom av[2];
+    t_atom av[3];
     atom_setlong(av, (t_atom_long)id);
     atom_setlong(av + 1, py_currentvm());
+    atom_setlong(av + 2, vm_timeout_current());
     if (low) {
-        defer_low((void*)owner_ptr, (method)defer_callback_bridge, NULL, 2, av);
+        defer_low((void*)owner_ptr, (method)defer_callback_bridge, NULL, 3, av);
     } else {
-        defer((void*)owner_ptr, (method)defer_callback_bridge, NULL, 2, av);
+        defer((void*)owner_ptr, (method)defer_callback_bridge, NULL, 3, av);
     }
     py_newnone(py_retval());
     return true;
@@ -764,6 +768,7 @@ bool api_module_initialize(const char* class_name) {
         g_schedule_clock = clock_new(NULL, (method)schedule_tick);
     }
 
+    py_callbacks()->lazyimport = builtin_lazyimport;
     py_bindfunc(py_getmodule("builtins"), "exit", api_exit);
     py_tphookattributes(tp_module, NULL, module_setattr, module_delattr, NULL);
 

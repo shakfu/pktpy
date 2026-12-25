@@ -102,6 +102,10 @@
 			<digest>Share globals</digest>
 			<description>Objects with the same namespace share their global names. ns is a short alias. Without it, each object has its own. Fixed when the object is created. Objects with thread main and thread scheduler do not share names.</description>
 		</attribute>
+		<attribute name="timeout" get="1" set="1" type="int" size="1">
+			<digest>Stop code that runs too long</digest>
+			<description>Limit in milliseconds for each message, callback and script load. Code that runs longer raises TimeoutError, so an endless loop does not hang Max. One long built-in call is not interrupted. 0 (default) sets no limit.</description>
+		</attribute>
 		<attribute name="thread" get="1" set="0" type="symbol" size="1">
 			<digest>Thread that runs the script</digest>
 			<description>main (default) or scheduler. Fixed when the object is created. With scheduler and Overdrive on, messages and api.Clock callbacks run the script at once on the scheduler thread, so a busy main thread does not delay them. These objects share one interpreter, separate from the main one. Patcher, box, file, database and inlet calls raise there; use api.defer.</description>

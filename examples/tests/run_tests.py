@@ -19,7 +19,7 @@ import traceback
 TEST_FILES = [
     "test_api_types", "test_atom_utils", "test_atomarray", "test_parse",
     "test_dictionary", "test_hashtab", "test_linklist", "test_module",
-    "test_external", "test_object", "test_object_registration", "test_message", "test_code_message", "test_namespace", "test_call", "test_api_demo",
+    "test_external", "test_object", "test_object_registration", "test_message", "test_code_message", "test_namespace", "test_timeout", "test_music", "test_clocking", "test_call", "test_api_demo",
     "test_inlet", "test_preset", "test_pattr", "test_schedule", "test_outlet", "test_patcher_manipulation", "test_table",
     "test_buffer", "test_path", "test_database", "test_time",
     "test_thread", "test_clock", "test_qelem", "test_defer", "test_worker",

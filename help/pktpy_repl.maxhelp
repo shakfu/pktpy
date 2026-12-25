@@ -406,7 +406,7 @@
       400,
       324.0
      ],
-     "text": "Code runs on Max's main thread, so api calls are safe,\nbut the patch UI (drawing, mouse, keys) waits until the\nrun ends; output appears then.\n\nNames defined here are visible to the linked pktpy,\nand to objects with the same @namespace.\n\npocketpy has no interrupt: a run that never ends hangs\nMax.\n\nThe value of each top-level expression is shown, not\nonly the last one.\n\nA block (def, for, if) ends with a blank line.\n\nHistory and the unsent input are saved with the patch;\nthe transcript is not.\n\nThe title shows 'not found' when no pktpy object has\nthe @pktpy name, and 'abi mismatch' when pktpy is\nolder than pktpy_repl.",
+     "text": "Code runs on Max's main thread, so api calls are safe,\nbut the patch UI (drawing, mouse, keys) waits until the\nrun ends; output appears then.\n\nNames defined here are visible to the linked pktpy,\nand to objects with the same @namespace.\n\nA run that never ends hangs Max, unless the pktpy has\n@timeout, e.g. pktpy @timeout 2000.\n\nThe value of each top-level expression is shown, not\nonly the last one.\n\nA block (def, for, if) ends with a blank line.\n\nHistory and the unsent input are saved with the patch;\nthe transcript is not.\n\nThe title shows 'not found' when no pktpy object has\nthe @pktpy name, and 'abi mismatch' when pktpy is\nolder than pktpy_repl.",
      "numinlets": 1,
      "numoutlets": 0,
      "linecount": 18

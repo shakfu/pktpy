@@ -44,6 +44,8 @@ typedef struct t_pktpy_ext {
     t_fourcc script_filetype;                 // File type four char code
     t_fourcc script_outtype;                  // Output type four char code
 
+    long timeout;                             // @timeout: stop code that runs longer, in ms
+
     // Reload when the script's file changes
     long autowatch;                           // @autowatch
     void* watcher;                            // filewatcher, or NULL

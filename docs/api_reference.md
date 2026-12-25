@@ -1543,7 +1543,7 @@ api.schedule(now + 250, out, "list", 60, 0)
 
 No Python runs when an event is sent. With Overdrive on it is sent on the scheduler thread, so scripts and drawing do not delay it. With Overdrive off, anything that blocks Max delays it. `api.Clock` callbacks run on the main thread in both cases, except in `[pktpy_ext @thread scheduler]`.
 
-To sequence, schedule events a little ahead from an `api.Clock`, and add up event times instead of using the time of the callback. See `examples/pktpy_ext/sequencer.py`. The lookahead must be longer than the main thread is ever blocked. It is also the delay before new input can change the output.
+To sequence, schedule events a little ahead. The built-in module `clocking` does this; see `examples/pktpy_ext/sequencer.py`. The lookahead must be longer than the main thread is ever blocked. It is also the delay before new input can change the output.
 
 In `pktpy`, wrap an outlet first: `out = api.Outlet()`, then `out.wrap(api.this().get_outlet_left())`.
 
@@ -1605,15 +1605,154 @@ Limits:
 - Arguments and results are copied with `pickle`: numbers, strings, lists, dicts, and so on. `api` objects cannot be passed, and tuples are limited to about 16,000 items.
 - Copying uses the calling thread: about 10 ms for 1 million floats, each way.
 - The source cannot import `api`. Pass data in, and use the result in `done`.
-- A call cannot be stopped. Quitting Max ends it.
+- A call cannot be stopped, and `@timeout` does not apply to it. Quitting Max ends it.
 - Create a worker on the main thread, and keep it for reuse. At most 14 exist at once.
 - `pkpy.ComputeThread` cannot use the interpreters that workers have used, from 14 down, or number 15.
+
+### @timeout
+
+`[pktpy @timeout 500]` and `[pktpy_ext script.py @timeout 500]` stop code that runs longer than 500 ms, so that an endless loop does not hang Max. The code raises `TimeoutError`. The default, 0, sets no limit.
+
+- It applies to each message, to loading a script, and to code from a linked `pktpy_repl`. `api.Clock`, `api.Qelem`, `api.defer` and `api.Worker` callbacks have the limit of the code that made them.
+- Code that an object runs through its output counts towards the object's own limit.
+- One built-in call, such as sorting a long list, is not interrupted. The code stops after it.
+- `except Exception` also catches the `TimeoutError`. The code then goes on without a limit.
+- `pkpy.watchdog_begin()` is a different limit. It makes code about 60 times slower.
 
 ### api.SysMutex()
 
 A Max mutex, for sharing with another external through `pointer()`. Python data does not need one, because interpreters share no objects.
 
 **Warning:** `lock()` can freeze Max. It waits without limit while other code holds the mutex; prefer `trylock()`. pocketpy has no `finally`, so an exception before `unlock()` leaves it locked. See `source/projects/pktpy/api/api_systhread_README.md` for the other hazards.
+
+---
+
+## Built-in Modules
+
+These modules need no files or installation. `import` finds a built-in module before a file of the same name.
+
+| Module | Use in Max |
+|-|-|
+| `clocking` | Steps in time, free or with the transport; see below |
+| `sequencer` | Patterns of notes, Euclidean rhythm; see below |
+| `music` | Scales, chords and note names; see below |
+| `easing` | 31 curves for ramps: `easing.InOutSine(0.25)` is 0.146 |
+| `array2d` | Grids: step sequencers, cellular automata |
+| `vmath` | Vectors, matrices and colours |
+| `random` | `choice`, `choices`, `shuffle`, `uniform`, `seed` |
+| `math`, `cmath` | Real and complex mathematics |
+| `collections`, `heapq`, `bisect` | Queues, priority queues, search in sorted lists |
+| `functools`, `operator`, `dataclasses`, `enum` | As in Python, with fewer functions |
+| `json`, `pickle`, `base64` | Text and binary formats |
+| `time`, `datetime` | Clocks and dates |
+
+`re`, `itertools`, `copy`, `struct` and `statistics` are not available. The [pocketpy module reference](https://github.com/pocketpy/pocketpy/tree/main/docs/modules) describes all modules except `clocking`, `sequencer` and `music`.
+
+**Warning:** `json.loads()` runs its text as Python code. Do not use it on files or messages you do not trust.
+
+`examples/pktpy_ext/life.py` uses `array2d`, `easing` and `music`.
+
+### clocking
+
+```python
+import clocking
+
+def step(n, time):
+    metro.send(time, outlet, "list", 60, 100, 50)
+
+metro = clocking.Metro(step, bpm=120, division='16n')
+metro.start()
+```
+
+`Metro` calls `step(n, time)` for steps 0, 1, 2 and so on. Each call comes up to `lookahead` ms before the step's scheduler time, and `send` is `api.schedule` for that time.
+
+| Name | Result |
+|-|-|
+| `Metro(step, bpm=120.0, division=4, swing=0.0, lookahead=100.0, transport=None)` | All arguments are also attributes that can be set while it runs |
+| `metro.start(n=0)`, `metro.stop()` | `stop` drops what `metro.send` scheduled |
+| `metro.send(time, outlet, message, *args)` | `api.schedule`, dropped by `stop` |
+| `metro.running`, `metro.step_ms` | State, and the length of a step |
+| `beats(value)` | `beats('8nd')` is 0.75 |
+| `ms(value, bpm)` | `ms('8n', 120)` is 250.0 |
+
+- `division` is the steps per beat, or a note value: `'16n'`, dotted `'8nd'`, triplet `'8nt'`.
+- `swing` delays every second step, by 0 to 0.9 of a step.
+- A change of tempo, division or swing applies after the steps already scheduled.
+- `stop` and transport changes drop all pending events of the outlets that `send` used. Give each `Metro` its own outlet.
+- If Max is blocked for longer than the lookahead, missed steps are skipped and the rest stay on the beat.
+- An exception in `step` stops the `Metro`.
+- Inside a function, `step` cannot see a `metro` that is assigned after its `def`. Use an attribute, such as `self.metro`.
+- An `api.Worker` has no `api`, so `Metro` raises `RuntimeError` there. `beats` and `ms` work.
+
+With `transport=api.ITM()`, the transport sets the tempo, start, stop and position, and `n` counts from its start. `Metro` looks at it every 20 ms. The first step after a start can therefore be up to 20 ms late, plus any time the main thread is busy. A beat is 480 ticks, a quarter note, in all time signatures. After a jump or a tempo change, scheduled events are dropped and `step` runs again for them.
+
+### sequencer
+
+```python
+import music
+import sequencer
+
+pattern = sequencer.Pattern([60, None, 63, [67, 70]], velocity=[110, 80], gate=0.8)
+
+def step(n, time):
+    pattern.play(n, time, metro, outlet)
+```
+
+`play` sends pitch, velocity and duration lists for `[makenote]`, which ends each note.
+
+| Name | Result |
+|-|-|
+| `Pattern(steps, velocity=100, gate=0.5, chance=1.0, repeat=1)` | A step is a pitch, a list of pitches or `None`, a rest |
+| `pattern.play(n, time, metro, outlet)` | Send the notes of step `n` |
+| `pattern.at(n)` | The notes of step `n`: `(offset, pitch, velocity, gate)`, with offset and gate in steps |
+| `rotate(n=1)`, `reverse()`, `then(other)`, `transpose(semitones)`, `map(fn)` | A new `Pattern`; `fn` gets each pitch |
+| `euclid(hits, steps, rotation=0)` | List of 1 and 0, with the hits spread evenly |
+| `rhythm(hits, pitches, ...)` | A `Pattern` with the next pitch on each hit: `rhythm(euclid(3, 8), [60, 63])` |
+
+- `velocity`, `gate`, `chance` and `repeat` are each a number, or a list that repeats at its own length.
+- `chance` is the probability that a step plays. `repeat` plays it several times within the step.
+- To stay in a scale: `pattern.map(lambda p: music.transpose(p, 2, "C"))`.
+
+### music
+
+```python
+import music
+
+music.scale("D3", "dorian")             # [62, 64, 65, 67, 69, 71, 72, 74]
+music.snap(61.3, "C", "major")          # 62
+music.symbol("F#m7")                    # [66, 69, 73, 76]
+music.progression("ii7 V7 Imaj7", "C")  # three chords
+music.identify([64, 67, 72])            # 'C/E'
+```
+
+- A pitch is a MIDI note number. Note names follow Max: `C3` is 60, middle C.
+- `root` is a pitch or a note name. A name without an octave, such as `"Eb"`, is in octave 3.
+- `scale` is a name in `music.SCALES`, or a list of semitones above the root. The default is `"major"`.
+- Scale steps count from 0, the root. Negative steps go below it.
+- An unknown name raises `ValueError`.
+
+| Function | Result |
+|-|-|
+| `note(name, octave=3)` | Pitch of a note name |
+| `name(pitch, flats=False, octave=True)` | Note name of a pitch |
+| `mtof(pitch, a4=440.0)`, `ftom(freq, a4=440.0)` | Pitch to Hz and back; pitches can be floats |
+| `interval(low, high)` | `"perfect 5th"` |
+| `scale(root, scale, octaves=1)` | Pitches, up to and including the root above |
+| `step(n, root, scale)` | Pitch `n` scale steps from the root |
+| `in_scale(pitch, root, scale)` | Whether the scale has the pitch |
+| `snap(pitch, root, scale)` | Nearest pitch of the scale; the lower of two |
+| `transpose(pitch, n, root, scale)` | Pitch moved by `n` scale steps |
+| `find_scales(pitches, names=None)` | `(root, scale)` pairs that contain all the pitches |
+| `chord(root, kind="", inversion=0)` | Pitches of a chord; `kind` is a key of `music.CHORDS`, such as `"m7"`, or a list |
+| `symbol(text, octave=3)` | Pitches of `"Cm7"`, `"Bbmaj9"` or `"C/E"` |
+| `stack(n, root, scale, size=3)` | Chord on scale step `n`, made of every other step |
+| `numeral(text, root, scale)` | Pitches of `"V7"`, `"ii"`, `"viio"` or `"bVII"`. Upper case is major, lower case minor |
+| `progression(numerals, root, scale, smooth=False)` | List of chords. With `smooth`, each is voiced near the last |
+| `invert(pitches, n=1)` | The lowest pitch moved up an octave, `n` times; the highest down if `n` is negative |
+| `lead(previous, pitches)` | The inversion that moves least from the previous chord |
+| `identify(pitches, flats=False)` | Chord symbol, or `None` |
+
+`list(music.SCALES)` has 29 names: major, minor and their variants, the modes, pentatonic, blues, symmetric and others.
 
 ---
 

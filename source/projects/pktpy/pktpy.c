@@ -29,6 +29,7 @@ struct t_pktpy {
     t_linklist* handle;         /// registered under name, for pktpy_repl
     bool created;               /// the arguments are read, so a new name is a rename
     char debug;                 /// post trace messages (@debug)
+    long timeout;               /// stop code that runs longer, in ms; 0: never (@timeout)
     t_symbol* call;             /// function that receives numbers (@call)
     t_symbol* onpreset;         /// code to run when [preset] stores (@onpreset)
 
@@ -181,6 +182,14 @@ static t_max_err pktpy_debug_set(t_pktpy* x, t_object* attr, long argc, t_atom* 
     return MAX_ERR_NONE;
 }
 
+static t_max_err pktpy_timeout_set(t_pktpy* x, t_object* attr, long argc, t_atom* argv)
+{
+    if (argc && !pktpy_attr_assignment(x, attr, argc, argv)) {
+        x->timeout = (long)CLAMP(atom_getlong(argv), 0, API_MAX_TIMEOUT);
+    }
+    return MAX_ERR_NONE;
+}
+
 // @namespace. Its functions hold their module, so an object cannot change it.
 static t_max_err pktpy_namespace_set(t_pktpy* x, t_object* attr, long argc, t_atom* argv)
 {
@@ -204,9 +213,10 @@ py_GlobalRef pktpy_module(t_object* x)
 // repl.c does not include the api, so set api.this() here.
 static void* pktpy_repl_run_this(t_pktpy* x, const char* code, py_repl_sink* sink)
 {
-    void* prev = api_set_this(x);
+    ApiRun run;
+    api_run_begin(&run, x, x->timeout);
     void* result = pktpy_repl_run((t_object*)x, code, sink);
-    api_set_this(prev);
+    api_run_end(&run, true);    // the console shows the TimeoutError
     return result;
 }
 
@@ -302,6 +312,11 @@ void ext_main(void* r)
     CLASS_ATTR_SAVE(c,      "onpreset", 0);
     CLASS_ATTR_ACCESSORS(c, "onpreset", NULL, pktpy_onpreset_set);
 
+    CLASS_ATTR_LONG(c,      "timeout", 0, t_pktpy, timeout);
+    CLASS_ATTR_LABEL(c,     "timeout", 0, "stop code that runs longer (ms, 0 = never)");
+    CLASS_ATTR_SAVE(c,      "timeout", 0);
+    CLASS_ATTR_ACCESSORS(c, "timeout", NULL, pktpy_timeout_set);
+
     CLASS_ATTR_CHAR(c,      "debug", 0, t_pktpy, debug);
     CLASS_ATTR_STYLE_LABEL(c, "debug", 0, "onoff", "post trace messages");
     CLASS_ATTR_ACCESSORS(c, "debug", NULL, pktpy_debug_set);
@@ -337,6 +352,7 @@ void* pktpy_new(t_symbol* s, long argc, t_atom* argv)
         x->name = gensym("");
         x->onpreset = gensym("");
         x->call = gensym("");
+        x->timeout = 0;
         x->handle = NULL;
         x->module = NULL;
         x->ns = gensym("");
@@ -642,9 +658,10 @@ static void pktpy_report_exc(py_StackRef p0)
 // Run code in the module of x, with x as api.this().
 static bool pktpy_run_code(t_pktpy* x, const char* code, enum py_CompileMode mode)
 {
-    void* prev = api_set_this(x);
+    ApiRun run;
+    api_run_begin(&run, x, x->timeout);
     bool ok = py_exec(code, "<string>", mode, x->module);
-    api_set_this(prev);
+    api_run_end(&run, ok);
     return ok;
 }
 
@@ -690,9 +707,10 @@ static t_max_err pktpy_run_call(t_pktpy* x, long argc, t_atom* argv)
 {
     PKTPY_DEBUG(x, "call %s with %ld numbers", x->call->s_name, argc);
     py_StackRef p0 = py_peek(0);
-    void* prev = api_set_this(x);
+    ApiRun run;
+    api_run_begin(&run, x, x->timeout);
     bool ok = pktpy_call_numbers(x->call->s_name, argc, argv, x->module);
-    api_set_this(prev);
+    api_run_end(&run, ok);
     return pktpy_finish(x, ok, p0, true);
 }
 
@@ -732,9 +750,10 @@ t_max_err pktpy_import(t_pktpy* x, t_symbol* s)
 
     py_StackRef p0 = py_peek(0);
     if (s != gensym("")) {
-        void* prev = api_set_this(x);
+        ApiRun run;
+        api_run_begin(&run, x, x->timeout);
         int result = py_import(s->s_name);
-        api_set_this(prev);
+        api_run_end(&run, result != -1);
         if (result == -1) {
             object_error((t_object*)x, "error importing '%s'", s->s_name);
             goto error;

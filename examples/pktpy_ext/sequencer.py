@@ -1,17 +1,17 @@
 """
 Step sequencer: [pktpy_ext sequencer.py]
 
-1 starts and 0 stops. tempo <bpm> sets the speed. Outputs pitch and velocity
+1 starts and 0 stops. tempo <bpm> sets the speed, swing <0-0.9> delays every second
+step, and follow 1 plays with Max's transport. Outputs pitch, velocity and duration
 lists, for [makenote] and [noteout].
 
-Python works out the notes LOOKAHEAD ms early and api.schedule sends them on
+The built-in module clocking works out the notes 100 ms early, and they are sent on
 time. Turn on Options > Overdrive, so that a busy main thread cannot delay them.
 """
 
 import api
-
-LOOKAHEAD = 100.0   # ms; raise it if other scripts block Max for longer
-REFILL = 25.0       # ms between refills
+import clocking
+from sequencer import Pattern
 
 
 @api.external
@@ -19,34 +19,28 @@ class Sequencer:
     def __init__(self):
         self.inlets = 1
         self.outlets = 1
-        self.steps = [60, 63, 67, 70, 72, 70, 67, 63]
-        self.step_ms = 125.0
-        self.position = 0
-        self.next_time = 0.0
-        self.running = False
-        self.clock = api.Clock(0, self.refill)
+        self.pattern = Pattern([60, 63, 67, 70, 72, 70, 67, 63], velocity=[110, 80, 80, 80], gate=0.8)
+        self.metro = clocking.Metro(self.step, bpm=120, division=4)
+
+    def step(self, n, time):
+        self.pattern.play(n, time, self.metro, self._outlets[0])
 
     def int(self, on):
         """1 starts, 0 stops"""
-        self.clock.unset()
-        api.unschedule(self._outlets[0])
-        self.running = on != 0
-        if self.running:
-            self.position = 0
-            self.next_time = api.clock_getftime()
-            self.refill()
+        if on:
+            self.metro.start()
+        else:
+            self.metro.stop()
 
     def tempo(self, bpm):
         """Four steps per beat; applies after the notes already scheduled"""
-        self.step_ms = 15000.0 / max(bpm, 1)
+        self.metro.bpm = max(bpm, 1)
 
-    def refill(self):
-        """Schedule the steps due before the lookahead ends"""
-        end = api.clock_getftime() + LOOKAHEAD
-        while self.next_time < end:
-            pitch = self.steps[self.position % len(self.steps)]
-            velocity = 110 if self.position % 4 == 0 else 80
-            api.schedule(self.next_time, self._outlets[0], "list", pitch, velocity)
-            self.next_time += self.step_ms
-            self.position += 1
-        self.clock.fdelay(REFILL)
+    def swing(self, amount):
+        self.metro.swing = amount
+
+    def follow(self, on):
+        """1: play with the transport, once started"""
+        self.metro.transport = api.ITM() if on else None
+        if self.metro.running:
+            self.metro.start()

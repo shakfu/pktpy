@@ -235,9 +235,9 @@ def test_ext_sequencer_example():
     api.send_int(ptr, 1)
     yield lambda: len(EXT.received) >= 9
     api.send_int(ptr, 0)
-    assert EXT.received[:9] == [("list", 60, 110), ("list", 63, 80), ("list", 67, 80),
-                                ("list", 70, 80), ("list", 72, 110), ("list", 70, 80),
-                                ("list", 67, 80), ("list", 63, 80), ("list", 60, 110)]
+    assert EXT.received[:9] == [("list", 60, 110, 20.0), ("list", 63, 80, 20.0), ("list", 67, 80, 20.0),
+                                ("list", 70, 80, 20.0), ("list", 72, 110, 20.0), ("list", 70, 80, 20.0),
+                                ("list", 67, 80, 20.0), ("list", 63, 80, 20.0), ("list", 60, 110, 20.0)]
     yield 50
     count = len(EXT.received)
     yield 200

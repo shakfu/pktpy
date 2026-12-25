@@ -1,5 +1,29 @@
 # CHANGELOG
 
+## [Unreleased]
+
+### Fixed
+
+- `pktpy_ext.maxhelp` said that all `pktpy_ext` objects share one `__main__`.
+
+### Changed
+
+- `import clocking`, `import music` and `import sequencer` now find the built-in module before a file of that name. **Rename such a file if you import it.** A script that is loaded by name, such as `[pktpy_ext sequencer.py]`, is not affected.
+
+- `examples/pktpy_ext/sequencer.py` uses `clocking` and `sequencer`. It adds `swing` and `follow` messages, and a duration to each pitch and velocity list.
+
+### Added
+
+- `clocking`, a built-in module: `Metro` calls a function on each step, 100 ms early, so that `api.schedule` can send on time. It has swing and can follow the transport.
+
+- `sequencer`, a built-in module: `Pattern` holds pitches, chords and rests, with velocity, gate, chance and repeats; `euclid` makes Euclidean rhythms. It sends durations, so `[makenote]` ends the notes when the sequence stops.
+
+- `music`, a built-in module: scales, chords, roman numerals, voice leading and note names. Note names follow Max, so `C3` is 60.
+
+- `@timeout <ms>` for `pktpy` and `pktpy_ext` stops code that runs longer, so that an endless loop does not hang Max. A thread triggers pocketpy's watchdog at the deadline; the watchdog's own limit makes code 60 times slower, and on macOS it counts the CPU time of all of Max's threads.
+
+- `docs/api_reference.md` lists the built-in modules. `examples/pktpy_ext/life.py` and `patchers/pktpy_ext/life.maxpat` use `array2d`, `easing` and `music`.
+
 ## [0.2.0] - 2026-12-25
 
 ### Fixed

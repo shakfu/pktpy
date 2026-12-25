@@ -244,15 +244,17 @@ This directory contains several example scripts demonstrating different features
 | `scale.py` | Two inlets, told apart with `self.inlet` |
 | `custom_counter.py` | Counter in a class marked `@api.external` |
 | `counter.py` | The same without the decorator: the class is named `External` |
-| `sequencer.py` | Step sequencer; `api.schedule` sends the notes on time |
+| `sequencer.py` | Step sequencer, with the modules `clocking` and `sequencer`; can follow the transport |
 | `arpeggiator.py` | Arpeggiator for held notes, for `@thread scheduler` |
 | `euclidean.py` | Euclidean rhythm, for `@thread scheduler` |
+| `life.py` | Game of Life as a melody, with the modules `array2d`, `easing` and `music` |
 | `live_edit.py` | Short melody to edit while it plays, with `@autowatch 1` |
 
-Start with `simple.py`. The "timing" and "euclidean" tabs of `pktpy_ext.maxhelp` play `sequencer.py`, `arpeggiator.py` and `euclidean.py`. `patchers/pktpy_ext/` has complete patches for the last three. `docs/dev/timing.md` compares their timing with a Max patch.
+Start with `simple.py`. The "timing" and "euclidean" tabs of `pktpy_ext.maxhelp` play `sequencer.py`, `arpeggiator.py` and `euclidean.py`. `patchers/pktpy_ext/` has complete patches for `arpeggiator.py`, `euclidean.py`, `life.py` and `live_edit.py`. `docs/dev/timing.md` compares their timing with a Max patch.
 
 ## Threads
 
+- `[pktpy_ext script.py @timeout 500]`: stops code that runs longer than 500 ms, such as an endless loop. The default is no limit.
 - `[pktpy_ext script.py @namespace name]` (or `@ns`): shares its globals with other objects of that name. By default each object has its own.
 - `[pktpy_ext script.py @thread scheduler]`: with Overdrive on, answers messages and clocks without waiting for the main thread.
 - `api.Worker`: runs a long computation in the background.
@@ -456,7 +458,7 @@ class SafeDivider:
 pktpy_ext uses **pocketpy v2.2.1**, a lightweight Python interpreter. Be aware of these limitations:
 
 - [x] **Supported**: Core Python 3.x syntax, classes, functions, standard types
-- [x] **Supported**: Basic standard library (math, random, etc.)
+- [x] **Supported**: Basic standard library (math, random, etc.), `clocking`, `music` and `sequencer`; see "Built-in Modules" in `docs/api_reference.md`
 - [ ] **Not available**: pip packages, numpy, pandas, requests, etc.
 - [ ] **Not available**: C extensions
 - [/] **Limited**: Some advanced Python features

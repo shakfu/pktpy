@@ -43,7 +43,10 @@ static void qelem_callback_wrapper(Callback* cb) {
     int vm = cb->vm;
     int prev = api_vm_enter(vm);
     if (cb->obj) {
+        vm_timeout timeout;
+        vm_timeout_begin(&timeout, cb->timeout);
         qelem_run(cb->obj);
+        vm_timeout_end(&timeout);
     }
     api_vm_leave(vm, prev);
 }

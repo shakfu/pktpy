@@ -8,6 +8,10 @@ For maintainers of the C code. The Python API is in `api_reference.md`.
 - `source/projects/pktpy/pktpy_api.h`: module functions, and `api_module_initialize()`, which binds everything. Both `pktpy` and `pktpy_ext` include it.
 - `pktpy` and `pktpy_ext` each link their own pocketpy, so they share no interpreter.
 - `object_module.c`: the module that holds an object's globals. The `_pktpy_ext_inst_*` instances and the class marked by `@api.external` are in `__main__`, which no object's code uses.
+- `vm_timeout.c` (`@timeout`) and `builtin_modules.c` form the `pktpy_vm` library in the top `CMakeLists.txt`. `vm_timeout.c` sets a field of pocketpy's internal `VM` struct: check `watchdog_info` in `vm.h` and `ceval.c` after a pocketpy update.
+- The modules in `source/projects/pktpy/modules/` run in pocketpy and CPython. Their tests run in both; `clocking` gets a fake `api` there. `modules_c/` has C variants for comparison only, which must be changed with them; see `docs/dev/modules_in_c.md`. To add a module, name it in `builtin_modules.c`, the top `CMakeLists.txt` and `source/projects/pktpy/CMakeLists.txt`.
+- Tests in Max that use qelems, workers or `defer` time out while Max shows a modal dialog. After a crash or a `kill`, Max asks at the next launch whether to restore its windows: answer it before running the tests, and quit Max instead of killing it.
+- A pocketpy closure sees only the locals that are set before its `def`.
 - Local edits to the vendored pocketpy are listed in `CHANGELOG.md`. `source/scripts/update_pocketpy.py` keeps them.
 
 ## pocketpy C API rules

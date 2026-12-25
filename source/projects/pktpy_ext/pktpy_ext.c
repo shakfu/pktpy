@@ -100,6 +100,11 @@ void ext_main(void* r)
     CLASS_ATTR_ACCESSORS(c,    "namespace", NULL, pktpy_ext_namespace_set);
     CLASS_ATTR_ALIAS(c,        "namespace", "ns");
 
+    CLASS_ATTR_LONG(c,         "timeout", 0, t_pktpy_ext, timeout);
+    CLASS_ATTR_LABEL(c,        "timeout", 0, "stop code that runs longer (ms, 0 = never)");
+    CLASS_ATTR_SAVE(c,         "timeout", 0);
+    CLASS_ATTR_FILTER_CLIP(c,  "timeout", 0, API_MAX_TIMEOUT);
+
     CLASS_ATTR_LONG(c,         "autowatch", 0, t_pktpy_ext, autowatch);
     CLASS_ATTR_STYLE_LABEL(c,  "autowatch", 0, "onoff", "reload when the script's file changes");
     CLASS_ATTR_ACCESSORS(c,    "autowatch", NULL, pktpy_ext_autowatch_set);
@@ -232,6 +237,7 @@ void* pktpy_ext_new(t_symbol* s, long argc, t_atom* argv)
 
         x->thread = gensym("main");
         x->ns = gensym("");
+        x->timeout = 0;
         x->vm = VM_MAIN;
         x->vm_fixed = false;
         attr_args_process(x, argc, argv);
@@ -420,9 +426,10 @@ t_max_err pktpy_ext_load_script(t_pktpy_ext* x, t_symbol* script_name)
 
     // Execute the script to define the class
     py_StackRef p0 = py_peek(0);
-    void* prev = api_set_this(x);
+    ApiRun run;
+    api_run_begin(&run, x, x->timeout);
     bool ok = pktpy_ext_exec(*code_handle, x->script_pathname, x->module);
-    api_set_this(prev);
+    api_run_end(&run, ok);
     if (!ok) {
         object_error((t_object*)x, "error executing script: %s",
                    script_name->s_name);
@@ -440,9 +447,9 @@ t_max_err pktpy_ext_load_script(t_pktpy_ext* x, t_symbol* script_name)
     // Create instance of the class
     py_push(py_retval());
     py_pushnil();
-    prev = api_set_this(x);
+    api_run_begin(&run, x, x->timeout);
     ok = py_vectorcall(0, 0);
-    api_set_this(prev);
+    api_run_end(&run, ok);
     if (!ok) {
         py_printexc();
         py_clearexc(p0);
@@ -681,9 +688,10 @@ t_max_err pktpy_ext_call_method(t_pktpy_ext* x, long inlet, const char* method_n
     int prev_vm = api_vm_enter(x->vm);
     long prev = x->inlet_current;
     x->inlet_current = inlet;
-    void* prev_this = api_set_this(x);
+    ApiRun run;
+    api_run_begin(&run, x, x->timeout);
     t_pktpy_ext_call r = pktpy_ext_call(x->py_instance_name, method_name, inlet, prev, argc, argv);
-    api_set_this(prev_this);
+    api_run_end(&run, r != PKTPY_EXT_FAILED);
     x->inlet_current = prev;
     api_vm_leave(x->vm, prev_vm);
 
@@ -738,10 +746,11 @@ static bool pktpy_ext_refresh_value(t_pktpy_ext* x)
     t_atom value[PKTPY_EXT_MAX_ARGS];
     long count = 0;
     int prev_vm = api_vm_enter(x->vm);
-    void* prev_this = api_set_this(x);
+    ApiRun run;
+    api_run_begin(&run, x, x->timeout);
     t_pktpy_ext_call r = pktpy_ext_getvalue(x->py_instance_name, x->inlet_current, value, &count,
                                             (t_symbol* (*)(const char*))gensym);
-    api_set_this(prev_this);
+    api_run_end(&run, r != PKTPY_EXT_FAILED);
     api_vm_leave(x->vm, prev_vm);
 
     if (r == PKTPY_EXT_FAILED) {

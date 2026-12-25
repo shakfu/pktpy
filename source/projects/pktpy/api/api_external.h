@@ -302,6 +302,29 @@ static inline void* api_set_this(void* x) {
     return prev;
 }
 
+#define API_MAX_TIMEOUT 86400000   // @timeout in ms: one day
+
+// Around Python code run for a message to x, in its VM.
+typedef struct {
+    void* prev_this;
+    vm_timeout timeout;
+} ApiRun;
+
+// timeout: the object's @timeout in ms, 0 for none
+static void api_run_begin(ApiRun* run, void* x, long timeout) {
+    run->prev_this = api_set_this(x);
+    vm_timeout_begin(&run->timeout, timeout);
+}
+
+// ok: whether the code ran to its end
+static void api_run_end(ApiRun* run, bool ok) {
+    long ms = vm_timeout_current();
+    if (vm_timeout_end(&run->timeout) && !ok) {
+        object_error((t_object*)g_this, "stopped: ran longer than @timeout, %ld ms", ms);
+    }
+    api_set_this(run->prev_this);
+}
+
 // this() -> External
 static bool api_this(int argc, py_Ref argv) {
     PY_CHECK_ARGC(0);

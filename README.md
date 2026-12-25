@@ -29,11 +29,17 @@ There are four externals:
 
 - **Timing:** scripts can schedule output ahead of time or run on Max's scheduler thread.
 
+- **Music theory:** the built-in `music` module has 29 scales, chords, roman numerals and voice leading. `music.snap(61.3, 'C')` gives `62`.
+
+- **Sequencing:** the built-in `clocking` module calls a function on each step, early enough to send on time, and can follow Max's transport. `sequencer` has patterns with chords, rests, chance and repeats, and Euclidean rhythms.
+
+- **Protection from endless loops:** `@timeout 500` stops code that runs longer than 500 ms.
+
 - **Background work:** `api.Worker` runs long computations without blocking Max.
 
 - **Separate or shared variables:** each object has its own global names, or shares them with objects you choose.
 
-pocketpy implements a subset of Python 3 and its standard library. It cannot load CPython packages such as `numpy`.
+pocketpy implements a subset of Python 3 and its standard library; "Built-in Modules" in `docs/api_reference.md` lists the modules. It cannot load CPython packages such as `numpy`.
 
 To start, open `help/pktpy.maxhelp`. `patchers/pktpy/api.maxpat` demonstrates the `api` module, `docs/api_reference.md` describes all of it, and `examples/pktpy_ext/` has a sequencer, an arpeggiator and a Euclidean rhythm generator.
 
@@ -79,7 +85,7 @@ A message with a symbol in it, such as `2 + 2`, still runs as code. The name is 
 | `bang` | Run a short demo |
 | double-click | Open the editor; closing it runs the code |
 
-Attributes: `@name` (patch-wide name; `pktpy_repl` links by it), `@namespace` or `@ns` (share globals), `@call` (function that receives numbers), `@onpreset` (code to run when a connected `[preset]` stores) and `@debug` (post trace messages).
+Attributes: `@name` (patch-wide name; `pktpy_repl` links by it), `@namespace` or `@ns` (share globals), `@call` (function that receives numbers), `@onpreset` (code to run when a connected `[preset]` stores), `@timeout` (stop code that runs longer, in ms) and `@debug` (post trace messages).
 
 Outlets, left to right:
 
@@ -128,6 +134,8 @@ class MyExternal:
 - A `preset` method saves the object's state when a connected `[preset]` stores, with `api.preset_store`.
 
 - `getvalue` and `setvalue` methods let `[pattr]`, `[pattrstorage]` and `[autopattr]` store the object's value.
+
+- `@timeout <ms>` stops code that runs longer, such as an endless loop.
 
 - `@thread scheduler` runs the script on the scheduler thread; see [Timing and threads](#timing-and-threads).
 
@@ -194,7 +202,7 @@ worker = api.Worker("def total(xs): return sum(xs)")
 worker.call("total", [1, 2, 3], done=lambda n: api.post(str(n)))
 ```
 
-Each has limits; see "Timed Output" and "Threads" in `docs/api_reference.md`.
+To stop code that never ends, set `@timeout`. Each has limits; see "Timed Output" and "Threads" in `docs/api_reference.md`.
 
 ### Timing compared with Max objects
 
@@ -244,8 +252,12 @@ source/
 │   │   ├── convert.c/h     # Python values to Max atoms, atoms to code and calls
 │   │   ├── deferred.c/h    # api.defer calls kept alive until they run
 │   │   ├── object_module.c/h # Global names of each object, or of a @namespace
+│   │   ├── vm_timeout.c/h  # @timeout
+│   │   ├── builtin_modules.c/h  # Embeds modules/ in the externals
+│   │   ├── modules/        # The built-in modules clocking, music and sequencer
+│   │   ├── modules_c/      # The same in C, for comparison; not in the externals
 │   │   ├── preset_call.h   # Calls Max's variadic preset_store
-│   │   └── tests/          # api, convert, deferred, object_module, preset and repl tests (no Max needed)
+│   │   └── tests/          # api, convert, deferred, modules, object_module, preset, repl and timeout tests (no Max needed)
 │   ├── pktpy_ext/          # Write-externals-in-Python external
 │   │   ├── pktpy_ext.c/h   # Max external for Python-based objects
 │   │   ├── call.c/h        # Calls script methods, sets self.inlet
@@ -265,7 +277,8 @@ source/
 ├── scripts/
 │   ├── update_pocketpy.py  # Update vendored pocketpy, keeping local edits
 │   ├── sync_upstream.py    # Merge upstream pktpy_code/pktpy_repl (make sync)
-│   └── tests/              # pytest tests for both scripts
+│   ├── embed.cmake         # Python file to C array
+│   └── tests/              # pytest tests for the Python scripts
 └── max-sdk-base/           # Max SDK (git submodule)
 examples/
 ├── pktpy/                  # Example scripts for pktpy
@@ -277,15 +290,16 @@ examples/
 │   ├── simple.py           # Basic example
 │   ├── counter.py          # Counter with state
 │   ├── scale.py            # Multi-inlet example
-│   ├── sequencer.py        # Step sequencer with api.schedule
+│   ├── sequencer.py        # Step sequencer with clocking and sequencer
 │   ├── arpeggiator.py      # Arpeggiator for @thread scheduler
 │   ├── euclidean.py        # Euclidean rhythm for @thread scheduler
+│   ├── life.py             # Game of Life as a melody
 │   └── live_edit.py        # Script to edit while it plays
 └── tests/                  # Python tests that run in Max, for pktpy and pktpy_ext
 help/                       # .maxhelp files, one per external
 docs/refpages/pktpy/        # Reference pages (.maxref.xml), one per external
 patchers/pktpy/             # Patches for note_functions.py and api_demo.py
-patchers/pktpy_ext/         # Patches for arpeggiator.py, euclidean.py and live_edit.py
+patchers/pktpy_ext/         # Patches for arpeggiator.py, euclidean.py, life.py and live_edit.py
 patchers/tests/             # Regression patches, and the api tests that run in Max
 ```
 

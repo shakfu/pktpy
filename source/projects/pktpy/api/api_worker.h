@@ -14,6 +14,7 @@
 
 #include "api_common.h"
 #include "ext_systhread.h"
+#include "builtin_modules.h"
 
 // Secondary threads get 512 KB by default on macOS; the main thread has 8 MB.
 #define WORKER_STACK_SIZE (8 * 1024 * 1024)
@@ -103,6 +104,7 @@ static void worker_print(const char* text) {
 static bool worker_load(WorkerObject* self) {
     py_resetvm();       // an earlier Worker may have used this VM
     py_callbacks()->print = worker_print;
+    py_callbacks()->lazyimport = builtin_lazyimport;
     py_bindfunc(py_getmodule("builtins"), "exit", api_exit);
     self->loaded = py_exec(self->source, "<worker>", EXEC_MODE, NULL);
     return self->loaded;
@@ -217,7 +219,11 @@ static void worker_finish(WorkerObject* self) {
     WorkerJob* job;
     while ((job = worker_pop(&finished))) {
         self->pending--;
-        if (!worker_deliver(self, job, p0)) {
+        vm_timeout timeout;
+        vm_timeout_begin(&timeout, self->callback->timeout);
+        bool ok = worker_deliver(self, job, p0);
+        vm_timeout_end(&timeout);
+        if (!ok) {
             py_printexc();
             py_clearexc(p0 + 1);
         }

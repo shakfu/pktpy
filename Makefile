@@ -18,10 +18,10 @@ build: clean
 
 test:
 	@cmake -S . -B build && \
-		cmake --build build --config Release --target pktpy_code_tests pktpy_object_module_test pktpy_repl_test pktpy_convert_test pktpy_preset_test pktpy_deferred_test pktpy_api_test pktpy_ext_call_test -j 6 && \
+		cmake --build build --config Release --target pktpy_code_tests pktpy_object_module_test pktpy_repl_test pktpy_convert_test pktpy_preset_test pktpy_deferred_test pktpy_api_test pktpy_ext_call_test pktpy_timeout_test pktpy_modules_test pktpy_modules_diff_test -j 6 && \
 		cd build && ctest -C Release --output-on-failure && \
-		cd .. && PYTHONDONTWRITEBYTECODE=1 uv run --no-project --with pytest -- \
-			python -m pytest -q -p no:cacheprovider source/scripts/tests
+		cd .. && PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=source/projects/pktpy/modules uv run --no-project --with pytest -- \
+			python -m pytest -q -p no:cacheprovider source/scripts/tests source/projects/pktpy/tests
 
 clean:
 	@rm -rf externals build
