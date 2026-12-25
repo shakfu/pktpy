@@ -4,33 +4,38 @@ A lightweight Python 3.x interpreter for Max/MSP, built with [pocketpy](https://
 
 ## Overview
 
-The `pktpy` project consists of four complementary Max externals:
+`pktpy` runs Python inside Max. Use it to compute values in a message box, write Max objects as Python classes, and script patches. The interpreter is built into the externals, so no Python installation is needed.
 
-| External | Purpose |
-|-|-|
-| `pktpy` | Run Python code sent as messages, call a function with numbers, run files, edit text |
-| `pktpy_ext` | Write a Max object's behaviour in a Python class, like `js` |
-| `pktpy_code` | Code editor box that sends `exec` / `eval` to a `pktpy` |
-| `pktpy_repl` | Interactive Python console linked to a `pktpy` |
+There are four externals:
 
-Each `pktpy` and `pktpy_ext` object has its own global names. Objects with the same `@namespace` share them:
+| External | What it does | Use it to |
+|-|-|-|
+| `pktpy` | Runs Python code sent as messages or loaded from a file | Evaluate expressions, transform numbers and lists, script the patch |
+| `pktpy_ext` | Turns a Python class into a Max object, as `js` does for JavaScript | Write objects with their own inlets, outlets and state, such as sequencers |
+| `pktpy_code` | Code editor in the patch, with Python highlighting | Write and run code beside the objects it controls |
+| `pktpy_repl` | Interactive Python console in the patch | Try code and inspect the variables of a running `pktpy` |
 
-```text
-[pktpy @ns synth]    [pktpy @namespace synth]    [pktpy]
- x = 1                       x is 1               x is not defined
-```
+### Features
 
-- `@ns` is short for `@namespace`.
+- **Python in messages:** `[2 + 2(` sent to `pktpy` outputs `4`. Python lists come out as Max lists.
 
-- `@namespace` is fixed when the object is created. Its names are cleared when the last object that uses it is deleted.
+- **Functions as objects:** `[pktpy @call snap]` passes incoming numbers to your Python function `snap` and outputs the result.
 
-- `pktpy_repl` uses the names of the `pktpy` it links to.
+- **Live coding:** redefine a function while the patch runs, or reload a `pktpy_ext` script each time its file is saved.
 
-- `pktpy`, `pktpy_ext` and `pktpy_ext @thread scheduler` run in three separate interpreters. A namespace does not cross them.
+- **Access to Max:** the `api` module reads and writes buffers, tables and dictionaries, sends messages to named objects, and creates and connects boxes in a patcher.
 
-- Objects in one interpreter share imported modules, but each must import a module to use its name. `api` is read-only: `api.x = 1` raises `AttributeError`.
+- **Saved state:** scripts work with `[preset]`, `[pattr]` and `[pattrstorage]`.
 
-The `api` module exposes the Max API to Python: posting, atoms, dictionaries, buffers, patchers, presets, `pattr` values, `Clock`, `schedule`, `Worker` and more. `patchers/pktpy/api.maxpat` demonstrates the main parts; `docs/api_reference.md` describes them all.
+- **Timing:** scripts can schedule output ahead of time or run on Max's scheduler thread.
+
+- **Background work:** `api.Worker` runs long computations without blocking Max.
+
+- **Separate or shared variables:** each object has its own global names, or shares them with objects you choose.
+
+pocketpy implements a subset of Python 3 and its standard library. It cannot load CPython packages such as `numpy`.
+
+To start, open `help/pktpy.maxhelp`. `patchers/pktpy/api.maxpat` demonstrates the `api` module, `docs/api_reference.md` describes all of it, and `examples/pktpy_ext/` has a sequencer, an arpeggiator and a Euclidean rhythm generator.
 
 ## Usage in Max
 
@@ -127,6 +132,25 @@ class MyExternal:
 - Double-click to edit the script; closing the editor saves and reloads it.
 
 See `examples/pktpy_ext/README.md`.
+
+### Separate and shared names
+
+Each `pktpy` and `pktpy_ext` object has its own global names. Objects with the same `@namespace` share them:
+
+```text
+[pktpy @ns synth]    [pktpy @namespace synth]    [pktpy]
+ x = 1                       x is 1               x is not defined
+```
+
+- `@ns` is short for `@namespace`.
+
+- `@namespace` is fixed when the object is created. Its names are cleared when the last object that uses it is deleted.
+
+- `pktpy_repl` uses the names of the `pktpy` it links to.
+
+- `pktpy`, `pktpy_ext` and `pktpy_ext @thread scheduler` run in three separate interpreters. A namespace does not cross them.
+
+- Objects in one interpreter share imported modules, but each must import a module to use its name. `api` is read-only: `api.x = 1` raises `AttributeError`.
 
 ### `pktpy_code` and `pktpy_repl`
 

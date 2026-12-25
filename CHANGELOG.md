@@ -8,7 +8,7 @@
 
 - `name = 'abc'` sent to `pktpy` renamed the object to `=`, and other attributes had the same fault. An assignment to an attribute's name now runs as code; `name abc` still sets the attribute, as Max objects do.
 
-- The release package lacked `patchers/pktpy`, which the README refers to.
+- The release package lacked `patchers/pktpy` and `docs/api_reference.md`, which the README refers to.
 
 ### Changed
 
