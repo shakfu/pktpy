@@ -217,7 +217,7 @@ class Line:
 
 - With `transport=api.ITM()`, it follows Max's transport.
 
-- `_clocking`, `_sequencer` and `_music` are the same modules in C: `import _clocking as clocking`. They are usually 3 to 20 times faster, but with the default lookahead they do not play more evenly. [`docs/dev/modules_in_c.md`](docs/dev/modules_in_c.md) has the measurements.
+- `_clocking`, `_sequencer` and `_music` are the same modules in C: `import _clocking as clocking`. They are usually 3 to 20 times faster, but with the default lookahead they do not play more evenly. [`docs/dev/modules_in_c.md`](https://github.com/shakfu/pktpy/blob/main/docs/dev/modules_in_c.md) has the measurements.
 
 "Built-in Modules" in `docs/api_reference.md` describes all functions.
 
@@ -253,7 +253,7 @@ The same rhythm, played by Max objects and by Python, with Overdrive, audio and 
 
 In this mode Max runs its scheduler once per audio buffer, which causes the 3.7 ms. With audio off and Overdrive on, the median spacing error of the first three is under 0.01 ms.
 
-Measured on one Apple M1 with Max 9.2.2. See [`docs/dev/timing.md`](docs/dev/timing.md) for the method, all results and limits. To repeat it, open `patchers/tests/test_timing.maxpat`.
+Measured on one Apple M1 with Max 9.2.2. See [`docs/dev/timing.md`](https://github.com/shakfu/pktpy/blob/main/docs/dev/timing.md) for the method, all results and limits. To repeat it, open `patchers/tests/test_timing.maxpat`.
 
 ## Building
 

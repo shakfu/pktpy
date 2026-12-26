@@ -250,7 +250,7 @@ This directory contains several example scripts demonstrating different features
 | `life.py` | Game of Life as a melody, with the modules `array2d`, `easing` and `music` |
 | `live_edit.py` | Short melody to edit while it plays, with `@autowatch 1` |
 
-Start with `simple.py`. The "timing" and "euclidean" tabs of `pktpy_ext.maxhelp` play `sequencer.py`, `arpeggiator.py` and `euclidean.py`. `patchers/pktpy_ext/` has complete patches for `arpeggiator.py`, `euclidean.py`, `life.py` and `live_edit.py`. `docs/dev/timing.md` compares their timing with a Max patch.
+Start with `simple.py`. The "timing" and "euclidean" tabs of `pktpy_ext.maxhelp` play `sequencer.py`, `arpeggiator.py` and `euclidean.py`. `patchers/pktpy_ext/` has complete patches for `arpeggiator.py`, `euclidean.py`, `life.py` and `live_edit.py`. [`docs/dev/timing.md`](https://github.com/shakfu/pktpy/blob/main/docs/dev/timing.md) compares their timing with a Max patch.
 
 ## Threads
 

@@ -1,5 +1,18 @@
 # TODO
 
+## 0.4.0
+
+- [ ] Open `pktpy_code` instead of `jed` when `pktpy` or `pktpy_ext` is double-clicked. See [`docs/dev/double-click.md`](docs/dev/double-click.md).
+  - [ ] First, test in Max: does the box receive Cmd-S, and does the close button close without a dialog?
+
+  - [ ] Shared editor window for both externals, with `jed` as the fallback.
+
+  - [ ] Cmd-S and "Save to .py" save through the owner. The menu item needs a change in `mx-code`.
+
+  - [ ] Test on Windows.
+
+- [ ] Free the editor window when `pktpy` or `pktpy_ext` is deleted. Neither does so now.
+
 ## Critical
 
 ## High

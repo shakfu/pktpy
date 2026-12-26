@@ -1667,7 +1667,7 @@ from _sequencer import Pattern
 - Each module has its own tables: a scale added to `music.SCALES` is not in `_music.SCALES`.
 - `@timeout` also stops the C variants.
 
-`docs/dev/modules_in_c.md` has the measurements.
+[`docs/dev/modules_in_c.md`](https://github.com/shakfu/pktpy/blob/main/docs/dev/modules_in_c.md) has the measurements.
 
 ### clocking
 

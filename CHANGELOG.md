@@ -6,7 +6,7 @@
 
 - `pktpy_ext.maxhelp` said that all `pktpy_ext` objects share one `__main__`.
 
-- The release package lacked `docs/api/`, `docs/dev/` and `docs/quick_reference.md`, which its documents link to.
+- The release package lacked `docs/api/` and `docs/quick_reference.md`, which its documents link to.
 
 ### Changed
 
