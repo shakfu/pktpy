@@ -41,10 +41,13 @@ static Result run_limited(const char* code, long ms)
     return stopped && is_timeout ? STOPPED : RAISED;
 }
 
+static Result nested_result;
+
 // nested(code, ms): like a message sent to another object. Returns "STOPPED" etc.
 static bool nested(int argc, py_Ref argv)
 {
     Result r = run_limited(py_tostr(py_arg(0)), (long)py_toint(py_arg(1)));
+    nested_result = r;
     py_newstr(py_retval(), r == RAN ? "RAN" : r == STOPPED ? "STOPPED" : "RAISED");
     return true;
 }
@@ -67,13 +70,17 @@ int main(void)
     // the thread sleeps until 5 s from now, but a shorter limit wakes it
     CHECK(run_limited(FOREVER, 50) == STOPPED && elapsed() < 1000);
 
-    // a nested run without a limit has the outer one; both stop
-    CHECK(run_limited("r = nested('" FOREVER "', 0)\n" FOREVER, 100) == STOPPED);
+    // A nested run without a limit has the outer one; both stop. Python may not
+    // see the result: the outer run can stop before it is assigned.
+    nested_result = RAN;
+    CHECK(run_limited("nested('" FOREVER "', 0)\n" FOREVER, 100) == STOPPED);
     CHECK(elapsed() < 1000);
-    CHECK(py_exec("assert r == 'STOPPED'", "<test>", EXEC_MODE, NULL));
+    CHECK(nested_result == STOPPED);
     // a nested run cannot extend it
-    CHECK(run_limited("r = nested('" FOREVER "', 60000)\n" FOREVER, 100) == STOPPED);
+    nested_result = RAN;
+    CHECK(run_limited("nested('" FOREVER "', 60000)\n" FOREVER, 100) == STOPPED);
     CHECK(elapsed() < 1000);
+    CHECK(nested_result == STOPPED);
     // a shorter nested limit stops only the nested run
     CHECK(run_limited("r = nested('" FOREVER "', 50)\ndone = 1", 5000) == RAN);
     CHECK(py_exec("assert r == 'STOPPED' and done == 1", "<test>", EXEC_MODE, NULL));

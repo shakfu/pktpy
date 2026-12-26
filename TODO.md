@@ -13,6 +13,8 @@
 
 - [ ] Free the editor window when `pktpy` or `pktpy_ext` is deleted. Neither does so now.
 
+- [ ] `pktpy_code`: turn `@statusbar` off by default when `PYC_LSP` is off. The bar shows only language-server messages, so it is always empty in the default build. Alternative: show Python syntax errors in it. Then update `pktpy_code.maxref.xml`.
+
 ## Critical
 
 ## High
