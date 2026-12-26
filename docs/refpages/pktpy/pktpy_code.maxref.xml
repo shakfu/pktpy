@@ -38,9 +38,17 @@
 			<digest>File</digest>
 			<description>A .py file to load into the editor. Saved with the patch.</description>
 		</attribute>
+		<attribute name="autoload" get="1" set="1" type="int" size="1">
+			<digest>Auto load</digest>
+			<description>Read @file into the editor when the patch opens and when @file changes. If off, the editor shows the text saved in the patch. Default on.</description>
+		</attribute>
+		<attribute name="snippets" get="1" set="1" type="symbol" size="1">
+			<digest>Snippets file</digest>
+			<description>A text file of code snippets. A line "### name" starts each snippet; the lines below it are the code. To insert one, type snip.name on its own line and evaluate it. Names use letters, digits and underscores. Saved with the patch.</description>
+		</attribute>
 		<attribute name="theme" get="1" set="1" type="symbol" size="1">
 			<digest>Colour theme</digest>
-			<description>Colour theme. Send themes to list the names in the Max console.</description>
+			<description>Colour theme. Send themes to list the names in the Max console. The inspector lists all colour attributes; each overrides one colour of @theme.</description>
 		</attribute>
 		<attribute name="fontsize" get="1" set="1" type="float" size="1">
 			<digest>Font size</digest>
@@ -73,6 +81,30 @@
 		<attribute name="autowrite" get="1" set="1" type="int" size="1">
 			<digest>Auto write</digest>
 			<description>Write the buffer to @file on change. Default off.</description>
+		</attribute>
+		<attribute name="autoclose" get="1" set="1" type="int" size="1">
+			<digest>Auto close</digest>
+			<description>Typing an opening bracket or a quote also inserts the closing one. With text selected, it encloses the selection. Default on.</description>
+		</attribute>
+		<attribute name="matchbrackets" get="1" set="1" type="int" size="1">
+			<digest>Match brackets</digest>
+			<description>Highlight the bracket that matches the one at the caret. Default on.</description>
+		</attribute>
+		<attribute name="titlebar" get="1" set="1" type="int" size="1">
+			<digest>Title bar</digest>
+			<description>Show the title bar, with the name of @file. Default on.</description>
+		</attribute>
+		<attribute name="statusbar" get="1" set="1" type="int" size="1">
+			<digest>Status bar</digest>
+			<description>Show the status bar. It shows messages from the language server, so it stays empty in the default build. Default on.</description>
+		</attribute>
+		<attribute name="blink" get="1" set="1" type="int" size="1">
+			<digest>Flash evaluated code</digest>
+			<description>Flash the code that is evaluated. Default on.</description>
+		</attribute>
+		<attribute name="blinkduration" get="1" set="1" type="int" size="1">
+			<digest>Flash duration</digest>
+			<description>Length of the flash in milliseconds, 50 to 5000. Default 500.</description>
 		</attribute>
 	</attributelist>
 	<seealsolist>

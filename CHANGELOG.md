@@ -8,6 +8,8 @@
 
 - The release package lacked `docs/api/` and `docs/quick_reference.md`, which its documents link to.
 
+- The reference pages of `pktpy_code` and `pktpy_repl` lacked 13 attributes, among them `@snippets`, `@autoload` and `@savehistory`.
+
 ### Changed
 
 - `import clocking`, `import music` and `import sequencer` now find the built-in module before a file of that name. **Rename such a file if you import it.** A script that is loaded by name, such as `[pktpy_ext sequencer.py]`, is not affected.

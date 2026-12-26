@@ -52,7 +52,7 @@
 		</attribute>
 		<attribute name="theme" get="1" set="1" type="symbol" size="1">
 			<digest>Colour theme</digest>
-			<description>Colour theme. Send themes to list the names in the Max console.</description>
+			<description>Colour theme. Send themes to list the names in the Max console. The inspector lists all colour attributes; each overrides one colour of @theme.</description>
 		</attribute>
 		<attribute name="fontsize" get="1" set="1" type="float" size="1">
 			<digest>Font size</digest>
@@ -69,6 +69,26 @@
 		<attribute name="maxlines" get="1" set="1" type="int" size="1">
 			<digest>Maximum lines</digest>
 			<description>Transcript lines kept. Default 10000.</description>
+		</attribute>
+		<attribute name="savehistory" get="1" set="1" type="int" size="1">
+			<digest>Save history</digest>
+			<description>Save the last 200 inputs with the patch. Unsent input is saved in either case. Default on.</description>
+		</attribute>
+		<attribute name="completion" get="1" set="1" type="int" size="1">
+			<digest>Completion</digest>
+			<description>Complete names with Tab. Default on.</description>
+		</attribute>
+		<attribute name="autoclose" get="1" set="1" type="int" size="1">
+			<digest>Auto close</digest>
+			<description>Typing an opening bracket or a quote also inserts the closing one. With text selected, it encloses the selection. Default on.</description>
+		</attribute>
+		<attribute name="wrap" get="1" set="1" type="int" size="1">
+			<digest>Wrap lines</digest>
+			<description>Wrap long lines. Default on.</description>
+		</attribute>
+		<attribute name="titlebar" get="1" set="1" type="int" size="1">
+			<digest>Title bar</digest>
+			<description>Show the title bar, with the name set by @pktpy and whether that object was found. Default on.</description>
 		</attribute>
 		<attribute name="promptcolor" get="1" set="1" type="rgba" size="1">
 			<digest>Prompt colour</digest>
