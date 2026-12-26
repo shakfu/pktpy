@@ -51,6 +51,7 @@
                     "patching_rect": [ 217.0, 167.0, 107.0, 22.0 ],
                     "saved_object_attributes": {
                         "call": "",
+                        "file": "hello.py",
                         "name": "__main__",
                         "namespace": "",
                         "onpreset": "",
