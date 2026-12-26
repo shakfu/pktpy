@@ -83,9 +83,11 @@ A message with a symbol in it, such as `2 + 2`, still runs as code. The name is 
 | `run` | Run the editor's code |
 | `load <file>` | `read`, then `execfile` |
 | `bang` | Run a short demo |
-| double-click | Open the editor; closing it runs the code |
+| double-click | Open the editor. Save writes to its file, or asks for one; closing runs the code, unless Run just did |
 
-Attributes: `@name` (patch-wide name; `pktpy_repl` links by it), `@namespace` or `@ns` (share globals), `@call` (function that receives numbers), `@onpreset` (code to run when a connected `[preset]` stores), `@timeout` (stop code that runs longer, in ms) and `@debug` (post trace messages).
+Attributes: `@name` (patch-wide name; `pktpy_repl` links by it), `@namespace` or `@ns` (share globals), `@file` (file to read into the editor when the patch opens; Load and Save As in the editor set it), `@call` (function that receives numbers), `@onpreset` (code to run when a connected `[preset]` stores), `@timeout` (stop code that runs longer, in ms) and `@debug` (post trace messages).
+
+`@file` does not run the code. To run it when the patch opens, connect `[loadbang]` to a `run` message.
 
 Outlets, left to right:
 
@@ -139,7 +141,7 @@ class MyExternal:
 
 - `@thread scheduler` runs the script on the scheduler thread; see [Timing and threads](#timing-and-threads).
 
-- Double-click to edit the script; closing the editor saves and reloads it.
+- Double-click to edit the script. Save, or closing the editor after an edit, writes the file and reloads it.
 
 See `examples/pktpy_ext/README.md`.
 
@@ -284,6 +286,7 @@ source/
 │   │   ├── pktpy.c/h       # Max external with message handlers
 │   │   ├── pktpy_api.h     # Python C API bindings for Max
 │   │   ├── api/            # Per-type Max API bindings (api_*.h)
+│   │   ├── editor.c/h      # Double-click editor window; editor_abi.h is its interface to pktpy_code
 │   │   ├── repl.c/h        # py_repl_abi.h interface used by pktpy_repl
 │   │   ├── convert.c/h     # Python values to Max atoms, atoms to code and calls
 │   │   ├── deferred.c/h    # api.defer calls kept alive until they run

@@ -17,6 +17,7 @@
 #include "pocketpy.h"
 
 #include "call.h"
+#include "editor.h"
 
 // ----------------------------------------------------------------------------
 // constants
@@ -52,10 +53,10 @@ typedef struct t_pktpy_ext {
     void* watch_qelem;                        // runs the reload
 
     // Text editor
-    t_object* code_editor;                    // Code editor object
+    t_editor editor;                          // Editor window with a pktpy_code box
+    t_object* code_editor;                    // jed, if pktpy_code is missing
     char** code;                              // Handle to code buffer
     long code_size;                           // Length of code buffer
-    long run_on_save;                         // Reload script on editor save
     long run_on_close;                        // Reload script on editor close
 
     // Inlets and outlets

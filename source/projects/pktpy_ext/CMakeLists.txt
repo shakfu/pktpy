@@ -17,6 +17,7 @@ file(GLOB PROJECT_SRC
 # pktpy_api.h, shared with pktpy, calls into deferred.c and object_module.c.
 list(APPEND PROJECT_SRC
     ${CMAKE_CURRENT_SOURCE_DIR}/../pktpy/deferred.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../pktpy/editor.c
     ${CMAKE_CURRENT_SOURCE_DIR}/../pktpy/object_module.c
     ${CMAKE_CURRENT_SOURCE_DIR}/../pktpy/convert.c)
 

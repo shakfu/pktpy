@@ -1,5 +1,25 @@
 # CHANGELOG
 
+## [Unreleased]
+
+### Fixed
+
+- Deleting a `pktpy` or `pktpy_ext` with an open editor left the editor open, attached to a deleted object. The editor now closes and its unsaved edits are discarded, with a warning in the Max console.
+
+- `pktpy_ext`: after `load`, an open editor saved the old script's text over the new script. It now saves to the file it was opened from.
+
+### Added
+
+- `@file` for `pktpy`: a file to read into the editor when the patch opens. Load and Save As in the editor set it, so save the patch to keep it. It does not run the code, since opening a patch should not have side effects; use `[loadbang]` and `run`.
+
+### Changed
+
+- Double-clicking `pktpy` or `pktpy_ext` opens a `pktpy_code` editor, with Python highlighting, in place of Max's text editor, which cannot highlight Python. Max's editor still opens if `pktpy_code` is missing.
+
+- The editor has buttons: Save (or Save As), Load, Revert and Run for `pktpy`; Save and Revert for `pktpy_ext`, which reloads on Save. Cmd-S saves; before, it did nothing. **In `pktpy`, Save writes to the file that `read` or Load read.** Without a file, the button is Save As.
+
+- Closing the editor no longer runs `pktpy` code that Run has just run, or reloads a `pktpy_ext` script that was not edited: a reload resets the script's state.
+
 ## [0.3.0] - 2026-12-26
 
 ### Fixed
@@ -28,7 +48,7 @@
 
 - `@timeout <ms>` for `pktpy` and `pktpy_ext` stops code that runs longer, so that an endless loop does not hang Max. A thread triggers pocketpy's watchdog at the deadline; the watchdog's own limit makes code 60 times slower, and on macOS it counts the CPU time of all of Max's threads.
 
-- `run_tests('bench_clocking')` measures the timing of `clocking` and `_clocking` in Max.
+- `run_tests('bench_clocking')` measures the timing of `clocking` and `_clocking` in Max (repository only).
 
 - `docs/api_reference.md` lists the built-in modules. `examples/pktpy_ext/life.py` and `patchers/pktpy_ext/life.maxpat` use `array2d`, `easing` and `music`.
 

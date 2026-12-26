@@ -122,6 +122,10 @@
 			<digest>Share globals</digest>
 			<description>Objects with the same namespace share their global names. ns is a short alias. Without it, each object has its own. Fixed when the object is created. The names are not shared with pktpy_ext objects.</description>
 		</attribute>
+		<attribute name="file" get="1" set="1" type="symbol" size="1">
+			<digest>File to read into the editor</digest>
+			<description>A .py file, read into the editor when the patch opens, but not run: send run for that. Load and Save As in the editor set it; save the patch to keep it. The read message does not change it.</description>
+		</attribute>
 		<attribute name="call" get="1" set="1" type="symbol" size="1">
 			<digest>Function to call with numbers</digest>
 			<description>A function in the object's globals, or an expression such as obj.method. An int, a float or a list of numbers calls it. The name is looked up at each call.</description>

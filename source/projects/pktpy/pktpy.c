@@ -6,6 +6,7 @@
 #include "pktpy.h"
 
 #include "pktpy_api.h"
+#include "editor.h"
 #include "repl.h"
 #include "convert.h"
 #include "py_repl_abi.h"
@@ -39,7 +40,11 @@ struct t_pktpy {
     float param2;               /// param-2
 
     // text editor attrs
-    t_object* p_code_editor;    /// code editor object
+    t_symbol* file;             /// @file: read into the editor when the patch opens
+    t_editor p_editor;          /// editor window with a pktpy_code box
+    t_qelem* p_run_qelem;       /// runs the code after the editor closes
+    bool p_ran;                 /// Run has run the code in p_code
+    t_object* p_code_editor;    /// jed, if pktpy_code is missing
     char** p_code;              /// handle to code buffer for code editor
     long p_code_size;           /// length of code buffer
     t_fourcc p_code_filetype;   /// filetype four char code of 'TEXT'
@@ -47,7 +52,6 @@ struct t_pktpy {
     char p_code_filename[MAX_PATH_CHARS]; /// file name field
     char p_code_pathname[MAX_PATH_CHARS]; /// file path field
     short p_code_path;          /// short code for max file system
-    long p_run_on_save;         /// evaluate/run code in editor on save
     long p_run_on_close;        /// evaluate/run code in editor on close
 
     t_symbol* p_code_filepath;  /// default python filepath to load into
@@ -166,6 +170,21 @@ static t_max_err pktpy_call_set(t_pktpy* x, t_object* attr, long argc, t_atom* a
     return MAX_ERR_NONE;
 }
 
+// @file. Reads the file, without running it. A file that is not found keeps its
+// name, so that saving the patch does not lose it.
+static t_max_err pktpy_file_set(t_pktpy* x, t_object* attr, long argc, t_atom* argv)
+{
+    if (pktpy_attr_assignment(x, attr, argc, argv)) {
+        return MAX_ERR_NONE;
+    }
+    x->file = argc ? atom_getsym(argv) : gensym("");
+    // Before x is created, pktpy_new reads it. An empty name would open a dialog.
+    if (x->created && x->file != gensym("")) {
+        pktpy_read(x, x->file);
+    }
+    return MAX_ERR_NONE;
+}
+
 static t_max_err pktpy_onpreset_set(t_pktpy* x, t_object* attr, long argc, t_atom* argv)
 {
     if (argc && !pktpy_attr_assignment(x, attr, argc, argv)) {
@@ -232,6 +251,11 @@ static void pktpy_assist(t_pktpy* x, void* b, long m, long a, char* s)
 
 static bool pktpy_run_code(t_pktpy* x, const char* code, enum py_CompileMode mode);
 static void pktpy_report_exc(py_StackRef p0);
+static const char* pktpy_text(t_pktpy* x);
+static bool pktpy_read_file(t_pktpy* x, t_symbol* s);
+static long pktpy_editor_buttons(t_pktpy* x);
+static void pktpy_on_editor(t_pktpy* x, long event, const char* text, const char* path);
+static t_max_err pktpy_notify(t_pktpy* x, t_symbol* s, t_symbol* msg, void* sender, void* data);
 
 // [preset] is storing: the @onpreset code answers with api.preset_store().
 static void pktpy_preset(t_pktpy* x)
@@ -279,7 +303,7 @@ void ext_main(void* r)
     class_addmethod(c, (method)pktpy_run,        "run",        A_NOTHING, 0);
     class_addmethod(c, (method)pktpy_okclose,    "okclose",    A_CANT,    0);
     class_addmethod(c, (method)pktpy_assist,     "assist",     A_CANT,    0);
-    class_addmethod(c, (method)buffers_notify,   "notify",     A_CANT,    0);
+    class_addmethod(c, (method)pktpy_notify,     "notify",     A_CANT,    0);
     class_addmethod(c, (method)pktpy_preset,     "preset",     0);
 
     // pktpy_repl interface: py_repl_abi.h
@@ -301,6 +325,11 @@ void ext_main(void* r)
     CLASS_ATTR_ACCESSORS(c, "namespace", NULL, pktpy_namespace_set);
     CLASS_ATTR_ALIAS(c,     "namespace", "ns");     // before SAVE, so that a patch stores one of them
     CLASS_ATTR_SAVE(c,      "namespace", 0);
+
+    CLASS_ATTR_SYM(c,       "file", 0,  t_pktpy, file);
+    CLASS_ATTR_LABEL(c,     "file", 0,  "file to read into the editor");
+    CLASS_ATTR_SAVE(c,      "file", 0);
+    CLASS_ATTR_ACCESSORS(c, "file", NULL, pktpy_file_set);
 
     CLASS_ATTR_SYM(c,       "call", 0,  t_pktpy, call);
     CLASS_ATTR_LABEL(c,     "call", 0,  "function to call with numbers");
@@ -335,13 +364,15 @@ void* pktpy_new(t_symbol* s, long argc, t_atom* argv)
         x->p_code = sysmem_newhandle(0);
         x->p_code_size = 0;
         x->p_code_editor = NULL;
+        editor_init(&x->p_editor, x, (editor_handler)pktpy_on_editor);
+        x->p_run_qelem = qelem_new(x, (method)pktpy_run);
+        x->p_ran = false;
         x->p_code_filetype = FOUR_CHAR_CODE('TEXT');
         x->p_code_outtype = 0;
         x->p_code_filename[0] = 0;
         x->p_code_pathname[0] = 0;
         x->p_code_filepath = gensym("");
         x->p_autoload = 0;
-        x->p_run_on_save = 0;
         x->p_run_on_close = 1;
 
         // create outlet(s)
@@ -352,6 +383,7 @@ void* pktpy_new(t_symbol* s, long argc, t_atom* argv)
         x->name = gensym("");
         x->onpreset = gensym("");
         x->call = gensym("");
+        x->file = gensym("");
         x->timeout = 0;
         x->handle = NULL;
         x->module = NULL;
@@ -376,17 +408,27 @@ void* pktpy_new(t_symbol* s, long argc, t_atom* argv)
         pktpy_init(x);
         x->module = modules_take(x->ns);
         pktpy_link(x);
+        if (x->file != gensym("")) {
+            pktpy_doread(x, x->file, 0, NULL);
+        }
     }
     return (x);
 }
 
 void pktpy_free(t_pktpy* x) {
+    editor_free(&x->p_editor);
+    qelem_free(x->p_run_qelem);
+    if (x->p_code_editor) {
+        x->p_run_on_close = 0;  // jed may call edclose
+        object_free(x->p_code_editor);
+    }
     buffers_release(x);
     inlets_release(x);
     schedule_release(x);
     pktpy_unlink(x);
     modules_release(x->module);
     object_unregister(x);
+    sysmem_freehandle(x->p_code);
 }
 
 
@@ -879,17 +921,28 @@ void pktpy_read(t_pktpy* x, t_symbol* s)
  */
 void pktpy_doread(t_pktpy* x, t_symbol* s, long argc, t_atom* argv)
 {
-    t_max_err err;
+    pktpy_read_file(x, s);
+}
+
+// Read a file into the editor; "" asks for one. False if it was not read.
+static bool pktpy_read_file(t_pktpy* x, t_symbol* s)
+{
     t_filehandle fh;
 
-    pktpy_locate_path_from_symbol(x, s);
-    err = path_opensysfile(x->p_code_filename, x->p_code_path, &fh, READ_PERM);
-    if (!err) {
-        sysfile_readtextfile(fh, x->p_code, 0,
-                             TEXT_LB_UNIX | TEXT_NULL_TERMINATE);
-        sysfile_close(fh);
-        x->p_code_size = sysmem_handlesize(x->p_code);
+    if (pktpy_locate_path_from_symbol(x, s) != MAX_ERR_NONE) {
+        return false;
     }
+    if (path_opensysfile(x->p_code_filename, x->p_code_path, &fh, READ_PERM) != MAX_ERR_NONE) {
+        object_error((t_object*)x, "cannot read %s", x->p_code_filename);
+        return false;
+    }
+    sysfile_readtextfile(fh, x->p_code, 0, TEXT_LB_UNIX | TEXT_NULL_TERMINATE);
+    sysfile_close(fh);
+    x->p_code_size = sysmem_handlesize(x->p_code);
+    x->p_ran = false;
+    editor_set_file(&x->p_editor, x->p_code_filename, x->p_code_path);
+    editor_update(&x->p_editor, pktpy_editor_buttons(x), pktpy_text(x));
+    return true;
 }
 
 
@@ -904,7 +957,7 @@ void pktpy_run(t_pktpy* x)
         return;
     }
     py_StackRef p0 = py_peek(0);
-    if ((*(x->p_code) != NULL) && (*(x->p_code)[0] == '\0'))
+    if (*pktpy_text(x) == '\0')
         // is empty string
         goto error;
 
@@ -1002,6 +1055,171 @@ error:
 }
 
 
+// The code in the editor buffer, "" if there is none.
+static const char* pktpy_text(t_pktpy* x)
+{
+    return x->p_code_size > 0 && *x->p_code ? *x->p_code : "";
+}
+
+static void pktpy_set_text(t_pktpy* x, const char* text)
+{
+    long size = (long)strlen(text) + 1;
+    if (strcmp(text, pktpy_text(x)) == 0) {
+        return;
+    }
+    t_handle code = sysmem_newhandleclear(size);
+    if (!code) {
+        object_error((t_object*)x, "out of memory");
+        return;
+    }
+    sysmem_copyptr(text, *code, size);
+    sysmem_freehandle(x->p_code);
+    x->p_code = code;
+    x->p_code_size = size;
+    x->p_ran = false;
+}
+
+static long pktpy_editor_buttons(t_pktpy* x)
+{
+    return EDITOR_LOAD | EDITOR_RUN | (x->p_editor.filename[0] ? EDITOR_SAVE | EDITOR_REVERT : EDITOR_SAVE_AS);
+}
+
+// Keep the text, and write it to the file it was read from, if any.
+static void pktpy_save(t_pktpy* x, const char* text)
+{
+    pktpy_set_text(x, text);
+    if (!x->p_editor.filename[0] || editor_write_file(&x->p_editor, pktpy_text(x)) == MAX_ERR_NONE) {
+        editor_update(&x->p_editor, pktpy_editor_buttons(x), NULL);
+    }
+}
+
+// Make the editor's file @file, and mark the patch as unsaved. Called for a file
+// the user chose, not for `read`: a patch may read many files.
+static void pktpy_keep_file(t_pktpy* x)
+{
+    char name[MAX_PATH_CHARS];
+    char pathname[MAX_PATH_CHARS];
+    short path;
+    t_fourcc type = FOUR_CHAR_CODE('TEXT');
+    t_fourcc outtype = 0;
+    // The name alone if Max finds this file by it, so that the patch can be moved.
+    strncpy_zero(name, x->p_editor.filename, MAX_PATH_CHARS);
+    if (locatefile_extended(name, &path, &outtype, &type, 1) == 0 && path == x->p_editor.path) {
+        strncpy_zero(pathname, x->p_editor.filename, MAX_PATH_CHARS);
+    } else if (path_toabsolutesystempath(x->p_editor.path, x->p_editor.filename, name) != MAX_ERR_NONE
+               // "/Volumes/<startup disk>/..." to "/..."
+               || path_nameconform(name, pathname, PATH_STYLE_SLASH, PATH_TYPE_BOOT) != 0) {
+        object_error((t_object*)x, "cannot set @file to %s", x->p_editor.filename);
+        return;
+    }
+    if (x->file == gensym(pathname)) {
+        return;
+    }
+    x->file = gensym(pathname);
+    object_attr_touch((t_object*)x, gensym("file"));
+    t_object* patcher = NULL;
+    object_obex_lookup(x, gensym("#P"), &patcher);
+    if (patcher) {
+        jpatcher_set_dirty(patcher, 1);
+    }
+}
+
+// Save text that has no file yet. The file becomes the editor's file.
+static void pktpy_save_as(t_pktpy* x, const char* text, const char* pathname)
+{
+    char folder[MAX_PATH_CHARS];
+    char unused[MAX_PATH_CHARS];
+    short path;
+    pktpy_set_text(x, text);
+    // path_frompathname fails for a file that does not exist, so give it the folder.
+    strncpy_zero(folder, pathname, MAX_PATH_CHARS);
+    char* name = folder;
+    for (char* p = folder; *p; p++) {
+        if (*p == '/' || *p == '\\') {
+            name = p + 1;
+        }
+    }
+    if (name - folder > 1 && name[-2] != ':') {
+        name[-1] = '\0';  // but keep the slash of "/" and "C:/"
+    } else {
+        *name = '\0';
+    }
+    const char* filename = pathname + (name - folder);
+    if (path_frompathname(folder, &path, unused) != MAX_ERR_NONE) {
+        object_error((t_object*)x, "cannot write %s", pathname);
+        return;
+    }
+    editor_set_file(&x->p_editor, filename, path);
+    if (editor_write_file(&x->p_editor, pktpy_text(x)) != MAX_ERR_NONE) {
+        editor_set_file(&x->p_editor, "", 0);
+        return;
+    }
+    pktpy_keep_file(x);
+    editor_update(&x->p_editor, pktpy_editor_buttons(x), NULL);
+}
+
+// Read the editor's file again.
+static void pktpy_revert(t_pktpy* x)
+{
+    t_filehandle fh;
+    if (path_opensysfile(x->p_editor.filename, x->p_editor.path, &fh, READ_PERM) != MAX_ERR_NONE) {
+        object_error((t_object*)x, "cannot read %s", x->p_editor.filename);
+        return;
+    }
+    sysfile_readtextfile(fh, x->p_code, 0, TEXT_LB_UNIX | TEXT_NULL_TERMINATE);
+    sysfile_close(fh);
+    x->p_code_size = sysmem_handlesize(x->p_code);
+    x->p_ran = false;
+    editor_update(&x->p_editor, pktpy_editor_buttons(x), pktpy_text(x));
+}
+
+static void pktpy_on_editor(t_pktpy* x, long event, const char* text, const char* path)
+{
+    switch (event) {
+    case EDITOR_SAVE:
+        pktpy_save(x, text);
+        break;
+    case EDITOR_SAVE_AS:
+        pktpy_save_as(x, text, path);
+        break;
+    case EDITOR_LOAD:
+        if (pktpy_read_file(x, gensym(""))) {
+            pktpy_keep_file(x);
+        }
+        break;
+    case EDITOR_REVERT:
+        pktpy_revert(x);
+        break;
+    case EDITOR_RUN:
+        pktpy_set_text(x, text);
+        x->p_ran = true;
+        pktpy_run(x);
+        break;
+    case EDITOR_EVAL:
+        pktpy_run_message(x, text, EVAL_MODE);
+        break;
+    case EDITOR_EXEC:
+        pktpy_run_message(x, text, EXEC_MODE);
+        break;
+    case EDITOR_CLOSE:
+        pktpy_set_text(x, text);
+        // Python must not run while the window is being freed.
+        if (x->p_run_on_close && !x->p_ran && *pktpy_text(x)) {
+            qelem_set(x->p_run_qelem);
+        }
+        break;
+    }
+}
+
+static t_max_err pktpy_notify(t_pktpy* x, t_symbol* s, t_symbol* msg, void* sender, void* data)
+{
+    if (editor_notify(&x->p_editor, msg, sender, data)) {
+        return MAX_ERR_NONE;
+    }
+    return buffers_notify(x, s, msg, sender, data);
+}
+
+
 /**
  * @brief Event of double-clicking on external object launches code-editor UI
  *
@@ -1010,14 +1228,21 @@ error:
  */
 void pktpy_dblclick(t_pktpy* x)
 {
-    if (x->p_code_editor)
+    if (x->p_code_editor) {
         object_attr_setchar(x->p_code_editor, gensym("visible"), 1);
-    else {
-        x->p_code_editor = object_new(CLASS_NOBOX, gensym("jed"), x, 0);
-        object_method(x->p_code_editor, gensym("settext"), *x->p_code, gensym("utf-8"));
-        object_attr_setchar(x->p_code_editor, gensym("scratch"), 1);
-        object_attr_setsym(x->p_code_editor, gensym("title"), gensym("py-editor"));
+        return;
     }
+    if (!x->p_editor.patcher) {
+        x->p_ran = false;
+    }
+    const char* title = x->p_editor.filename[0] ? x->p_editor.filename : "pktpy";
+    if (editor_open(&x->p_editor, title, pktpy_editor_buttons(x), pktpy_text(x))) {
+        return;
+    }
+    x->p_code_editor = object_new(CLASS_NOBOX, gensym("jed"), x, 0);
+    object_method(x->p_code_editor, gensym("settext"), pktpy_text(x), gensym("utf-8"));
+    object_attr_setchar(x->p_code_editor, gensym("scratch"), 1);
+    object_attr_setsym(x->p_code_editor, gensym("title"), gensym("py-editor"));
 }
 
 
@@ -1030,14 +1255,9 @@ void pktpy_dblclick(t_pktpy* x)
  */
 void pktpy_edclose(t_pktpy* x, char** text, long size)
 {
-    if (x->p_code)
-        sysmem_freehandle(x->p_code);
-
-    x->p_code = sysmem_newhandleclear(size + 1);
-    sysmem_copyptr((char*)*text, *x->p_code, size);
-    x->p_code_size = size + 1;
     x->p_code_editor = NULL;
-    if (x->p_run_on_close && x->p_code_size > 2) {
+    pktpy_set_text(x, *text);
+    if (x->p_run_on_close && size > 1) {
         pktpy_run(x);
     }
 }
@@ -1063,34 +1283,18 @@ void pktpy_okclose(t_pktpy* x, char* s, short* result)
 
 
 /**
- * @brief Provides run-code-on-save functionality to code-editor
+ * @brief Save from the fallback editor
  *
  * @param x pointer to object structure
- * @param text text to be run and saved
- * @param size size of text to be run and saved
+ * @param text text to be saved
+ * @param size size of text to be saved
  * @return t_max_err error code
  */
 t_max_err pktpy_edsave(t_pktpy* x, char** text, long size)
 {
-    if (x->p_run_on_save) {
-
-        PKTPY_DEBUG(x, "run-on-save activated");
-        py_StackRef p0 = py_peek(0);
-
-        bool ok = pktpy_run_code(x, *text, EXEC_MODE);
-        if(!ok) {
-            pktpy_report_exc(p0);
-            goto error;
-        }
-    }
+    pktpy_save(x, *text);
     return MAX_ERR_NONE;
-
-error:
-    object_error((t_object*)x, "py_edsave with execution failed");
-    return MAX_ERR_GENERIC;
 }
-
-
 
 
 // A number alone: for the @call function, or ignored without one.

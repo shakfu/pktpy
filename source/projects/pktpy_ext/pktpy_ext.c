@@ -18,6 +18,8 @@ static t_max_err pktpy_ext_thread_set(t_pktpy_ext* x, t_object* attr, long argc,
 static t_max_err pktpy_ext_namespace_set(t_pktpy_ext* x, t_object* attr, long argc, t_atom* argv);
 static t_max_err pktpy_ext_autowatch_set(t_pktpy_ext* x, t_object* attr, long argc, t_atom* argv);
 static void pktpy_ext_filechanged(t_pktpy_ext* x, char* filename, short path);
+static void pktpy_ext_editor_event(t_pktpy_ext* x, long event, const char* text, const char* path);
+static t_max_err pktpy_ext_notify(t_pktpy_ext* x, t_symbol* s, t_symbol* msg, void* sender, void* data);
 
 static void pktpy_ext_assist(t_pktpy_ext* x, void* b, long m, long a, char* s)
 {
@@ -86,7 +88,7 @@ void ext_main(void* r)
     class_addmethod(c, (method)pktpy_ext_load,     "load",     A_DEFSYM, 0);
     class_addmethod(c, (method)pktpy_ext_assist,   "assist",   A_CANT,   0);
     class_addmethod(c, (method)pktpy_ext_preset,   "preset",   0);
-    class_addmethod(c, (method)buffers_notify,     "notify",   A_CANT,   0);
+    class_addmethod(c, (method)pktpy_ext_notify,   "notify",   A_CANT,   0);
     class_addmethod(c, (method)pktpy_ext_getvalueof, "getvalueof", A_CANT, 0);
     class_addmethod(c, (method)pktpy_ext_setvalueof, "setvalueof", A_CANT, 0);
 
@@ -270,7 +272,7 @@ void* pktpy_ext_new(t_symbol* s, long argc, t_atom* argv)
         x->code = sysmem_newhandle(0);
         x->code_size = 0;
         x->code_editor = NULL;
-        x->run_on_save = 0;
+        editor_init(&x->editor, x, (editor_handler)pktpy_ext_editor_event);
         x->run_on_close = 1;
 
         // Initialize arrays
@@ -339,6 +341,11 @@ static void pktpy_ext_detach_outlets(t_pktpy_ext* x)
 
 void pktpy_ext_free(t_pktpy_ext* x)
 {
+    editor_free(&x->editor);
+    if (x->code_editor) {
+        x->run_on_close = 0;  // jed may call edclose
+        object_free(x->code_editor);
+    }
     object_unregister(x);
     if (x->watcher) {
         object_free(x->watcher);
@@ -833,83 +840,120 @@ void pktpy_ext_anything(t_pktpy_ext* x, t_symbol* s, long argc, t_atom* argv)
 // ----------------------------------------------------------------------------
 // Text Editor Methods
 
+static const char* pktpy_ext_text(t_pktpy_ext* x)
+{
+    return x->code_size > 0 && *x->code ? *x->code : "";
+}
+
+static long pktpy_ext_editor_buttons(t_pktpy_ext* x)
+{
+    return EDITOR_SAVE | (x->editor.filename[0] ? EDITOR_REVERT : 0);
+}
+
+// Write the text to the file it was read from. True if the object still runs that
+// file and so has to reload it.
+static bool pktpy_ext_save(t_pktpy_ext* x, const char* text)
+{
+    if (!x->editor.filename[0]) {
+        object_error((t_object*)x, "no script file: not saved");
+        return false;
+    }
+    if (editor_write_file(&x->editor, text) != MAX_ERR_NONE) {
+        return false;
+    }
+    editor_update(&x->editor, pktpy_ext_editor_buttons(x), NULL);
+    if (x->editor.path != x->script_path || strcmp(x->editor.filename, x->script_filename) != 0) {
+        object_post((t_object*)x, "saved %s; this object now runs %s", x->editor.filename, x->script_filename);
+        return false;
+    }
+    pktpy_ext_watch(x);  // a new watcher ignores this change
+    return true;
+}
+
+static void pktpy_ext_editor_event(t_pktpy_ext* x, long event, const char* text, const char* path)
+{
+    t_filehandle fh;
+    switch (event) {
+    case EDITOR_SAVE:
+        if (pktpy_ext_save(x, text)) {
+            pktpy_ext_reload(x);
+        }
+        break;
+    case EDITOR_REVERT:
+        if (path_opensysfile(x->editor.filename, x->editor.path, &fh, READ_PERM) != MAX_ERR_NONE) {
+            object_error((t_object*)x, "cannot read %s", x->editor.filename);
+            break;
+        }
+        sysfile_readtextfile(fh, x->code, 0, TEXT_LB_UNIX | TEXT_NULL_TERMINATE);
+        sysfile_close(fh);
+        x->code_size = sysmem_handlesize(x->code);
+        editor_update(&x->editor, pktpy_ext_editor_buttons(x), pktpy_ext_text(x));
+        break;
+    case EDITOR_CLOSE:
+        // A reload resets the script's state, so not without an edit. Python must
+        // not run while the window is being freed.
+        if (x->editor.modified && x->run_on_close && *text && pktpy_ext_save(x, text)) {
+            qelem_set(x->watch_qelem);
+        }
+        break;
+    }
+}
+
+static t_max_err pktpy_ext_notify(t_pktpy_ext* x, t_symbol* s, t_symbol* msg, void* sender, void* data)
+{
+    if (editor_notify(&x->editor, msg, sender, data)) {
+        return MAX_ERR_NONE;
+    }
+    return buffers_notify(x, s, msg, sender, data);
+}
+
 /**
  * @brief Double-click handler - opens code editor
  */
 void pktpy_ext_dblclick(t_pktpy_ext* x)
 {
     if (x->code_editor) {
-        // Editor already exists, make it visible
         object_attr_setchar(x->code_editor, gensym("visible"), 1);
-    } else {
-        // Create new editor
-        x->code_editor = object_new(CLASS_NOBOX, gensym("jed"), x, 0);
-
-        // Load the script file content if we have a loaded script
-        if (x->script_name != gensym("") && x->script_pathname[0] != 0) {
-            // Read the file
-            pktpy_ext_doread(x, x->script_name, 0, NULL);
-            // Set the text in editor
-            object_method(x->code_editor, gensym("settext"), *x->code, gensym("utf-8"));
-        }
-
-        object_attr_setchar(x->code_editor, gensym("scratch"), 1);
-        char title[256];
-        snprintf(title, sizeof(title), "pktpy_ext: %s", x->script_name->s_name);
-        object_attr_setsym(x->code_editor, gensym("title"), gensym(title));
+        return;
     }
-}
-
-// Keep the editor's text, write it to the script's file and reload the script.
-// If the file cannot be written, the script is not reloaded.
-static t_max_err pktpy_ext_save(t_pktpy_ext* x, const char* text, long size)
-{
-    if (x->code) {
-        sysmem_freehandle(x->code);
+    if (!x->editor.patcher && x->script_pathname[0] != 0) {
+        pktpy_ext_doread(x, gensym(""), 0, NULL);
+        editor_set_file(&x->editor, x->script_filename, x->script_path);
     }
-    x->code = sysmem_newhandleclear(size + 1);
-    sysmem_copyptr(text, *x->code, size);
-    x->code_size = size + 1;
-
-    if (x->script_pathname[0] == 0) {
-        return MAX_ERR_NONE;
+    if (!x->editor.patcher) {
+        x->editor.modified = false;  // the text of a closed window is not kept
     }
-    t_filehandle fh;
-    t_max_err err = path_create_empty(x->script_filename, x->script_path, 'TEXT', &fh);
-    if (err == MAX_ERR_NONE) {
-        t_ptr_size written = (t_ptr_size)size;
-        err = sysfile_write(fh, &written, text);
-        sysfile_close(fh);
-        if (written != (t_ptr_size)size) {
-            err = MAX_ERR_GENERIC;
-        }
+    char title[MAX_PATH_CHARS + 16];
+    snprintf(title, sizeof(title), "pktpy_ext: %s", x->script_name->s_name);
+    if (editor_open(&x->editor, title, pktpy_ext_editor_buttons(x), pktpy_ext_text(x))) {
+        return;
     }
-    if (err != MAX_ERR_NONE) {
-        object_error((t_object*)x, "failed to save script: %s", x->script_filename);
-        return MAX_ERR_GENERIC;
-    }
-    pktpy_ext_watch(x);  // a new watcher ignores this change
-    pktpy_ext_reload(x);
-    return MAX_ERR_NONE;
+    x->code_editor = object_new(CLASS_NOBOX, gensym("jed"), x, 0);
+    object_method(x->code_editor, gensym("settext"), pktpy_ext_text(x), gensym("utf-8"));
+    object_attr_setchar(x->code_editor, gensym("scratch"), 1);
+    object_attr_setsym(x->code_editor, gensym("title"), gensym(title));
 }
 
 /**
- * @brief Editor close handler - saves and reloads the script
+ * @brief Fallback editor close handler - saves and reloads the script
  */
 void pktpy_ext_edclose(t_pktpy_ext* x, char** text, long size)
 {
     x->code_editor = NULL;
-    if (x->run_on_close && size > 1) {
-        pktpy_ext_save(x, *text, size);
+    if (x->run_on_close && size > 1 && pktpy_ext_save(x, *text)) {
+        pktpy_ext_reload(x);
     }
 }
 
 /**
- * @brief Editor save handler - optionally reloads on save
+ * @brief Fallback editor save handler
  */
 t_max_err pktpy_ext_edsave(t_pktpy_ext* x, char** text, long size)
 {
-    return x->run_on_save ? pktpy_ext_save(x, *text, size) : MAX_ERR_NONE;
+    if (pktpy_ext_save(x, *text)) {
+        pktpy_ext_reload(x);
+    }
+    return MAX_ERR_NONE;
 }
 
 /**
