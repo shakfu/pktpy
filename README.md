@@ -2,6 +2,8 @@
 
 A lightweight Python 3.x interpreter for Max/MSP, built with [pocketpy](https://github.com/pocketpy/pocketpy) v2.2.1.
 
+> pocketpy is a small Python 3.x interpreter written in C11, designed for embedding in games and other C/C++ applications. The core interpreter has no third-party dependencies.
+
 ## Overview
 
 `pktpy` runs Python inside Max. Use it to compute values in a message box, write Max objects as Python classes, and script patches. The interpreter is built into the externals, so no Python installation is needed.

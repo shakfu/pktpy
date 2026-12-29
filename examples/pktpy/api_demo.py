@@ -14,7 +14,7 @@ def write_dict():
 
 def read_dict():
     d = api.Dictionary("api_demo").to_dict()
-    api.post("dict api_demo: " + str(d))
+    api.post(f"dict api_demo: {d}")
     return d.get("greeting", "(empty)")
 
 

@@ -17,7 +17,7 @@ The PyExternal wrapper enables Python scripts to:
 
 ```
 ┌─────────────────────────────────────┐
-│  Python Code (running in pktpy)    │
+│  Python Code (running in pktpy)     │
 │                                     │
 │  ext = api.PyExternal()             │
 │  ext.post("Hello")                  │
