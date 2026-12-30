@@ -3,34 +3,44 @@
     "repo": "../mx-code-adapters",
     "src": "source/projects/py_code",
     "dest": "source/projects/pktpy_code",
-    "rename": {"py_code.cpp": "pktpy_code.cpp"},
-    "exclude": ["CHANGELOG.md", "LICENSE.md"],
-    "commit": "2e0b3fbf18954503860c48ebc96e7671bc7f5394"
+    "rename": {
+      "py_code.cpp": "pktpy_code.cpp"
+    },
+    "exclude": [
+      "CHANGELOG.md",
+      "LICENSE.md"
+    ],
+    "commit": "3321edda41e662c7423a123568886bddb1c7ad92"
   },
   {
     "repo": "../mx-code-adapters",
     "src": "source/thirdparty/tree-sitter-python",
     "dest": "source/thirdparty/tree-sitter-python",
-    "commit": "2e0b3fbf18954503860c48ebc96e7671bc7f5394"
+    "commit": "3321edda41e662c7423a123568886bddb1c7ad92"
   },
   {
     "repo": "../mx-code-adapters",
     "src": "source/thirdparty/nlohmann",
     "dest": "source/thirdparty/nlohmann",
-    "commit": "2e0b3fbf18954503860c48ebc96e7671bc7f5394"
+    "commit": "3321edda41e662c7423a123568886bddb1c7ad92"
   },
   {
     "repo": "../py",
     "src": "source/projects/py_repl",
     "dest": "source/projects/pktpy_repl",
-    "rename": {"py_repl.cpp": "pktpy_repl.cpp"},
-    "exclude": ["CHANGELOG.md", "LICENSE.md"],
-    "commit": "6404055bc08136309653eaae43f06bf403647e1b"
+    "rename": {
+      "py_repl.cpp": "pktpy_repl.cpp"
+    },
+    "exclude": [
+      "CHANGELOG.md",
+      "LICENSE.md"
+    ],
+    "commit": "2b6955730dc53503563b48ec8002ab05ff220722"
   },
   {
     "repo": "../py",
     "src": "source/projects/py/py_repl_abi.h",
     "dest": "source/projects/pktpy/py_repl_abi.h",
-    "commit": "6404055bc08136309653eaae43f06bf403647e1b"
+    "commit": "2b6955730dc53503563b48ec8002ab05ff220722"
   }
 ]
